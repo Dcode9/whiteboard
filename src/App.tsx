@@ -61,7 +61,6 @@ export const App: React.FC = () => {
   const [appMode, setAppMode] = useState<AppMode>('document');
   const [isAgentOpen, setIsAgentOpen] = useState(true);
 
-  // Document auto-save is local to this device, not a backend/cloud save.
   useEffect(() => {
     if (loaded.storageUnavailable) {
       setSaveStatus('unavailable');
@@ -92,13 +91,11 @@ export const App: React.FC = () => {
       ...prev,
       blocks: [...prev.blocks, newBlock],
     }));
-    // Switch back to document mode to see the insertion
     setAppMode('document');
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-100">
-      {/* Top Navbar */}
+    <div className="flex flex-col h-[100dvh] w-full overflow-hidden bg-[var(--dn-desk)] text-[var(--dn-ink)]">
       <Header
         document={document}
         saveStatus={saveStatus}
@@ -110,19 +107,27 @@ export const App: React.FC = () => {
       />
 
       {(saveStatus === 'unavailable' || saveStatus === 'protected') && (
-        <div role="status" className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+        <div
+          role="status"
+          className="shrink-0 border-b border-[var(--dn-warn-border)] bg-[var(--dn-warn-tint)] px-4 py-2 text-xs text-[var(--dn-warn)]"
+        >
           {saveStatus === 'protected'
             ? 'Existing saved data could not be opened and has not been changed. This session is not saved. Export .docx before leaving.'
             : 'This browser could not save your document on this device. You can keep editing, but export .docx before leaving.'}
         </div>
       )}
 
-      {/* Main Workspace Area */}
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* Workspace Center Viewports */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* Keep each workspace mounted so mode changes do not discard drawings. */}
-          <div className={appMode === 'whiteboard' ? 'hidden' : appMode === 'split' ? 'w-[55%] h-full overflow-y-auto border-r border-slate-300' : 'flex-1 overflow-y-auto'}>
+      <main id="workspace-main" className="flex-1 flex overflow-hidden relative min-h-0">
+        <div className="flex-1 flex overflow-hidden min-w-0">
+          <div
+            className={
+              appMode === 'whiteboard'
+                ? 'hidden'
+                : appMode === 'split'
+                  ? 'w-[55%] h-full overflow-y-auto dn-scroll border-r border-[var(--dn-rule)]'
+                  : 'flex-1 overflow-y-auto dn-scroll'
+            }
+          >
             <PaginatedDocumentView
               document={document}
               onUpdateDocument={setDocument}
@@ -134,7 +139,6 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* AI Agent Sidecar */}
         {isAgentOpen && (
           <AgentPanel
             document={document}
@@ -142,7 +146,7 @@ export const App: React.FC = () => {
             onClose={() => setIsAgentOpen(false)}
           />
         )}
-      </div>
+      </main>
     </div>
   );
 };

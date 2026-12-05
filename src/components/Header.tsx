@@ -6,9 +6,8 @@ import {
   Download,
   Sparkles,
   Settings,
-  Cloud,
   CheckCircle2,
-  FileCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { DNoteDocument, AppMode } from '../types/document';
 import { exportToDocx } from '../services/docxExporter';
@@ -41,7 +40,7 @@ export const Header: React.FC<Props> = ({
       await exportToDocx(doc);
     } catch (err) {
       console.error('Export failed:', err);
-      alert('Failed to export Word document: ' + (err as any).message);
+      alert('Failed to export Word document: ' + (err as Error).message);
     } finally {
       setIsExporting(false);
     }
@@ -68,98 +67,110 @@ export const Header: React.FC<Props> = ({
   };
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between z-40 select-none shadow-xs">
-      {/* Brand & Document Title */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-black text-base shadow-sm">
-            D'
+    <header className="min-h-[56px] bg-[var(--dn-sheet)] border-b border-[var(--dn-rule)] px-4 flex items-center justify-between gap-3 z-40 select-none">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="w-8 h-8 rounded-md bg-[var(--dn-ink)] text-[var(--dn-sheet)] flex items-center justify-center font-bold text-sm tracking-tight">
+            D’
           </div>
-          <span className="font-bold text-slate-900 tracking-tight hidden sm:inline text-sm">
-            D'Note
+          <span className="font-semibold text-[var(--dn-ink)] tracking-tight hidden sm:inline text-sm">
+            D’Note
           </span>
         </div>
 
-        <div className="h-5 w-px bg-slate-200 mx-1" />
+        <div className="h-5 w-px bg-[var(--dn-rule)] shrink-0" aria-hidden="true" />
 
+        <label className="sr-only" htmlFor="doc-title-input">
+          Document title
+        </label>
         <input
+          id="doc-title-input"
           type="text"
           value={doc.title}
           onChange={(e) => onUpdateDocument({ ...doc, title: e.target.value })}
-          className="font-medium text-slate-800 text-sm bg-transparent hover:bg-slate-100 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 rounded px-2 py-1 max-w-[180px] sm:max-w-xs transition"
-          title="Click to rename document"
+          className="font-medium text-[var(--dn-ink)] text-sm bg-transparent hover:bg-[var(--dn-well)] focus:bg-[var(--dn-sheet)] rounded-md px-2.5 py-1.5 min-h-[36px] max-w-[160px] sm:max-w-[240px] border border-transparent focus:border-[var(--dn-accent)] dn-btn"
+          title="Rename document"
         />
 
-        <div className={`hidden lg:flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${saveStatus === 'saved' ? 'text-emerald-700 bg-emerald-50' : 'text-amber-800 bg-amber-50'}`}>
-          {saveStatus === 'saved' && <CheckCircle2 className="w-3 h-3" />}
-          {saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'saving' ? 'Saving...' : 'Not saved'}
+        <div
+          role="status"
+          aria-live="polite"
+          className={`hidden lg:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border ${
+            saveStatus === 'saved'
+              ? 'text-[var(--dn-success)] bg-[var(--dn-success-tint)] border-[var(--dn-rule)]'
+              : 'text-[var(--dn-warn)] bg-[var(--dn-warn-tint)] border-[var(--dn-warn-border)]'
+          }`}
+        >
+          {saveStatus === 'saved' ? (
+            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          <span>
+            {saveStatus === 'saved' ? 'Saved on device' : saveStatus === 'saving' ? 'Saving' : 'Not saved'}
+          </span>
         </div>
       </div>
 
-      {/* Mode Switcher */}
-      <div className="flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
-        <button
-          onClick={() => onChangeMode('document')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'document'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Document</span>
-        </button>
+      <nav
+        aria-label="Workspace mode"
+        className="flex items-center p-1 bg-[var(--dn-well)] rounded-lg border border-[var(--dn-rule)] text-xs font-medium text-[var(--dn-ink-secondary)]"
+      >
+        {(
+          [
+            { id: 'document', label: 'Document', Icon: FileText },
+            { id: 'split', label: 'Split', Icon: Columns2 },
+            { id: 'whiteboard', label: 'Whiteboard', Icon: PenTool },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const active = appMode === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChangeMode(id)}
+              className={`dn-btn flex items-center gap-1.5 px-3 min-h-[34px] rounded-md ${
+                active
+                  ? 'bg-[var(--dn-sheet)] text-[var(--dn-ink)] border border-[var(--dn-rule-strong)] font-semibold'
+                  : 'border border-transparent hover:text-[var(--dn-ink)]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <button
-          onClick={() => onChangeMode('split')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'split'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <Columns2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Split</span>
-        </button>
-
-        <button
-          onClick={() => onChangeMode('whiteboard')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'whiteboard'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <PenTool className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Whiteboard</span>
-        </button>
-      </div>
-
-      {/* Action Buttons: Layout, Export, AI */}
-      <div className="flex items-center gap-2">
-        {/* Layout Settings Menu */}
+      <div className="flex items-center gap-2 shrink-0">
         <div className="relative">
           <button
+            type="button"
+            aria-label="Page layout settings"
+            aria-expanded={showLayoutMenu}
             onClick={() => setShowLayoutMenu(!showLayoutMenu)}
-            className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition"
-            title="Page Layout Settings"
+            className="dn-btn min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-[var(--dn-ink-secondary)] hover:text-[var(--dn-ink)] hover:bg-[var(--dn-well)] border border-[var(--dn-rule)]"
+            title="Page layout settings"
           >
-            <Settings className="w-4 h-4" />
+            <Settings className="w-4 h-4" aria-hidden="true" />
           </button>
 
           {showLayoutMenu && (
-            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50 text-xs space-y-3">
+            <div className="absolute right-0 mt-2 w-60 bg-[var(--dn-sheet)] rounded-lg border border-[var(--dn-rule-strong)] p-3.5 z-50 text-xs space-y-3">
               <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Page Size</span>
+                <span className="font-semibold text-[var(--dn-ink)] block mb-1.5">Page size</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(['A4', 'Letter'] as const).map((size) => (
                     <button
                       key={size}
+                      type="button"
+                      aria-pressed={doc.settings.pageSize === size}
                       onClick={() => setPageSize(size)}
-                      className={`py-1 rounded border text-center transition ${
+                      className={`dn-btn min-h-[34px] rounded-md border text-center ${
                         doc.settings.pageSize === size
-                          ? 'border-blue-500 bg-blue-50 text-blue-700 font-semibold'
-                          : 'border-slate-200 hover:bg-slate-50'
+                          ? 'border-[var(--dn-accent)] bg-[var(--dn-accent-tint)] text-[var(--dn-accent)] font-semibold'
+                          : 'border-[var(--dn-rule)] text-[var(--dn-ink-secondary)] hover:bg-[var(--dn-well)]'
                       }`}
                     >
                       {size}
@@ -169,20 +180,22 @@ export const Header: React.FC<Props> = ({
               </div>
 
               <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Orientation</span>
+                <span className="font-semibold text-[var(--dn-ink)] block mb-1.5">Orientation</span>
                 <button
+                  type="button"
                   onClick={toggleOrientation}
-                  className="w-full py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-center font-medium capitalize"
+                  className="dn-btn w-full min-h-[34px] rounded-md border border-[var(--dn-rule)] hover:bg-[var(--dn-well)] text-center font-medium capitalize text-[var(--dn-ink)]"
                 >
-                  {doc.settings.orientation} (Click to switch)
+                  {doc.settings.orientation} (switch)
                 </button>
               </div>
 
-              <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Header & Footer</span>
+              <div className="space-y-1.5">
+                <span className="font-semibold text-[var(--dn-ink)] block">Header and footer</span>
                 <input
                   type="text"
-                  placeholder="Header text..."
+                  aria-label="Header text"
+                  placeholder="Header text"
                   value={doc.settings.header.text}
                   onChange={(e) =>
                     onUpdateDocument({
@@ -193,11 +206,12 @@ export const Header: React.FC<Props> = ({
                       },
                     })
                   }
-                  className="w-full mb-1 px-2 py-1 border border-slate-200 rounded text-xs"
+                  className="w-full px-2.5 py-1.5 bg-[var(--dn-desk)] border border-[var(--dn-rule)] rounded-md text-xs text-[var(--dn-ink)]"
                 />
                 <input
                   type="text"
-                  placeholder="Footer text..."
+                  aria-label="Footer text"
+                  placeholder="Footer text"
                   value={doc.settings.footer.text}
                   onChange={(e) =>
                     onUpdateDocument({
@@ -208,34 +222,35 @@ export const Header: React.FC<Props> = ({
                       },
                     })
                   }
-                  className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
+                  className="w-full px-2.5 py-1.5 bg-[var(--dn-desk)] border border-[var(--dn-rule)] rounded-md text-xs text-[var(--dn-ink)]"
                 />
               </div>
             </div>
           )}
         </div>
 
-        {/* Word .docx Export Button */}
         <button
+          type="button"
           onClick={handleExport}
           disabled={isExporting}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
+          className="dn-btn flex items-center gap-1.5 px-3 min-h-[40px] bg-[var(--dn-ink)] hover:opacity-90 text-[var(--dn-sheet)] rounded-md text-xs font-semibold disabled:opacity-45"
           title="Export to Microsoft Word (.docx)"
         >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{isExporting ? 'Exporting...' : 'Export .docx'}</span>
+          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">{isExporting ? 'Exporting' : 'Export .docx'}</span>
         </button>
 
-        {/* AI Agent Toggle */}
         <button
+          type="button"
+          aria-pressed={isAgentOpen}
           onClick={onToggleAgent}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition shadow-xs ${
+          className={`dn-btn flex items-center gap-1.5 px-3 min-h-[40px] rounded-md text-xs font-semibold border ${
             isAgentOpen
-              ? 'bg-blue-600 text-white shadow-blue-200'
-              : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
+              ? 'bg-[var(--dn-accent)] text-[var(--dn-sheet)] border-[var(--dn-accent)]'
+              : 'bg-[var(--dn-accent-tint)] text-[var(--dn-accent)] border-[var(--dn-accent-border)] hover:bg-[var(--dn-well)]'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Agent</span>
         </button>
       </div>

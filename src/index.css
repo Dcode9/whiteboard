@@ -1,17 +1,114 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+:root {
+  --dn-desk: #f2efe9;
+  --dn-sheet: #fdfbf7;
+  --dn-well: #eae5dc;
+  --dn-hover: #e2dcd1;
+  --dn-rule: #dbd4c8;
+  --dn-rule-strong: #c4bbae;
+
+  --dn-ink: #1c2127;
+  --dn-ink-secondary: #55606c;
+  --dn-ink-muted: #6c7682;
+
+  --dn-accent: #255b78;
+  --dn-accent-hover: #1d4961;
+  --dn-accent-tint: #e6f0f5;
+  --dn-accent-border: #adc9d9;
+
+  --dn-success: #236b4b;
+  --dn-success-tint: #e8f4ee;
+  --dn-warn: #9a5b13;
+  --dn-warn-tint: #fbf3e4;
+  --dn-warn-border: #e5c998;
+  --dn-danger: #b03a2e;
+  --dn-danger-tint: #faeae8;
+
+  --dn-font-sans: "Plus Jakarta Sans", sans-serif;
+  --dn-font-mono: "IBM Plex Mono", monospace;
+}
+
+@theme {
+  --color-blue-600: #255b78;
+  --color-blue-700: #1d4961;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+}
+
 @layer base {
+  html,
   body {
-    @apply antialiased text-slate-900 bg-slate-100;
     margin: 0;
     padding: 0;
-    overflow: hidden;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    overflow-x: clip;
+    background-color: var(--dn-desk);
+    color: var(--dn-ink);
+    font-family: var(--dn-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--dn-accent);
+    outline-offset: 2px;
   }
 }
 
-/* Custom subtle scrollbar */
+.skip-link {
+  position: absolute;
+  top: -120px;
+  left: 16px;
+  z-index: 60;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background-color: var(--dn-accent);
+  color: var(--dn-sheet);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+.dn-scroll {
+  overscroll-behavior: contain;
+}
+
+.dn-tabular {
+  font-family: var(--dn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-btn {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dn-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.dn-skeleton {
+  background-color: var(--dn-well);
+  animation: dn-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dn-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -22,16 +119,23 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--dn-rule-strong);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--dn-ink-muted);
 }
 
-/* D'Note ink-blue accent: readable on white and consistent across editor tools. */
-@theme {
-  --color-blue-600: #286482;
-  --color-blue-700: #20546e;
+@media (prefers-reduced-motion: reduce) {
+  .dn-btn {
+    transition: none;
+  }
+  .dn-btn:active:not(:disabled) {
+    transform: none;
+  }
+  .dn-skeleton {
+    animation: none;
+    opacity: 0.65;
+  }
 }

@@ -28,7 +28,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [tool, setTool] = useState<'pen' | 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'eraser' | 'pan'>('pen');
-  const [color, setColor] = useState('#2563eb');
+  const [color, setColor] = useState('#255b78');
   const [strokeWidth, setStrokeWidth] = useState(3);
   const [elements, setElements] = useState<WhiteboardDrawingElement[]>([]);
   const [history, setHistory] = useState<WhiteboardDrawingElement[][]>([]);
@@ -97,7 +97,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // Grid pattern
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fdfbf7';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Apply pan & zoom
@@ -105,7 +105,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
     ctx.scale(zoom, zoom);
 
     // Draw grid dots
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = '#cfc8bc';
     const gridSize = 25;
     const startX = -pan.x / zoom;
     const startY = -pan.y / zoom;
@@ -381,9 +381,9 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
   };
 
   return (
-    <div ref={containerRef} className="relative w-full h-full bg-slate-50 overflow-hidden select-none">
+    <div ref={containerRef} className="relative w-full h-full bg-[var(--dn-sheet)] overflow-hidden select-none">
       {/* Floating Toolbar Dock (WebBoard Design Inspired) */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 p-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-lg text-slate-700">
+      <div role="toolbar" aria-label="Whiteboard drawing tools" className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 p-1.5 bg-[var(--dn-sheet)] border border-[var(--dn-rule-strong)] rounded-lg text-[var(--dn-ink)] max-w-[calc(100%-24px)] overflow-x-auto">
         {/* Selection & Pan */}
         <button
           onClick={() => setTool('pan')}
@@ -456,11 +456,11 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
 
         {/* Palette */}
         <div className="flex items-center gap-1 px-1">
-          {['#2563eb', '#059669', '#dc2626', '#d97706', '#7c3aed', '#0f172a'].map((c) => (
+          {['#255b78', '#236b4b', '#b03a2e', '#9a5b13', '#55606c', '#1c2127'].map((c) => (
             <button
               key={c}
               onClick={() => setColor(c)}
-              className={`w-4 h-4 rounded-full border ${color === c ? 'border-blue-600 scale-125' : 'border-slate-300'}`}
+              aria-label={`Ink color ${c}`} aria-pressed={color === c} className={`dn-btn w-5 h-5 rounded-full border ${color === c ? 'border-[var(--dn-ink)] scale-110' : 'border-[var(--dn-rule-strong)]'}`}
               style={{ backgroundColor: c }}
             />
           ))}
@@ -500,7 +500,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
 
       {/* Floating Bottom Left Controls: Zoom & Actions */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2">
-        <div className="flex items-center gap-1 p-1 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-md text-slate-700">
+        <div className="flex items-center gap-1 p-1 bg-[var(--dn-sheet)] border border-[var(--dn-rule-strong)] rounded-lg text-[var(--dn-ink)]">
           <button
             onClick={() => setZoom(Math.max(0.2, zoom - 0.1))}
             className="p-1.5 rounded-full hover:bg-slate-100 transition"
@@ -508,7 +508,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="text-xs font-semibold px-2 min-w-[48px] text-center">
+          <span className="dn-tabular text-xs font-medium px-2 min-w-[52px] text-center">
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -522,7 +522,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
 
         <button
           onClick={handleExportPng}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-md text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+          className="dn-btn flex items-center gap-1.5 px-3 min-h-[38px] bg-[var(--dn-sheet)] border border-[var(--dn-rule-strong)] rounded-lg text-xs font-medium text-[var(--dn-ink)] hover:bg-[var(--dn-well)]"
         >
           <Download className="w-3.5 h-3.5 text-blue-600" /> Export PNG
         </button>
@@ -530,7 +530,7 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
         {onInsertToDocument && elements.length > 0 && (
           <button
             onClick={() => onInsertToDocument(elements, 'Whiteboard Diagram')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-full shadow-md text-xs font-medium hover:bg-blue-700 transition"
+            className="dn-btn flex items-center gap-1.5 px-3.5 min-h-[38px] bg-[var(--dn-accent)] text-[var(--dn-sheet)] rounded-lg text-xs font-semibold hover:bg-[var(--dn-accent-hover)]"
           >
             <FileText className="w-3.5 h-3.5" /> Insert into Document
           </button>

@@ -67,9 +67,9 @@ export const PaginatedDocumentView: React.FC<Props> = ({
         ],
         style: {
           zebra: true,
-          headerBg: '#1e40af',
+          headerBg: '#255b78',
           headerTextColor: '#ffffff',
-          borderColor: '#cbd5e1',
+          borderColor: '#dbd4c8',
           borderWidth: 1,
         },
       };
@@ -122,13 +122,13 @@ export const PaginatedDocumentView: React.FC<Props> = ({
   const padLeft = `${Math.round(settings.margins.left * 3.78)}px`;
 
   return (
-    <div className="flex flex-col items-center py-8 px-4 bg-slate-100/70 min-h-full font-sans">
+    <div className="flex flex-col items-center py-8 px-4 bg-[var(--dn-desk)] min-h-full">
       {/* Top Document Ruler */}
       <div
-        className="hidden md:flex items-center justify-between text-[10px] text-slate-600 bg-white border border-slate-200 rounded-t shadow-xs px-4 py-1 mb-2 select-none"
+        className="hidden md:flex items-center justify-between dn-tabular text-[11px] text-[var(--dn-ink-secondary)] bg-[var(--dn-sheet)] border border-[var(--dn-rule)] rounded-md px-4 py-1.5 mb-3 select-none"
         style={{ width: pageDimensions.width }}
       >
-        <span className="font-semibold text-slate-700">RULER (0 - {isLandscape ? '297mm' : '210mm'})</span>
+        <span className="font-medium text-[var(--dn-ink)]">Ruler 0–{isLandscape ? '297mm' : '210mm'}</span>
         <div className="flex gap-4">
           <span>Margins: {settings.margins.top}mm T / {settings.margins.bottom}mm B / {settings.margins.left}mm L / {settings.margins.right}mm R</span>
           <span>Orientation: {settings.orientation.toUpperCase()}</span>
@@ -141,7 +141,7 @@ export const PaginatedDocumentView: React.FC<Props> = ({
         {pages.map((pageBlocks, pageIndex) => (
           <div
             key={pageIndex}
-            className="relative bg-white shadow-md hover:shadow-lg border border-slate-200 transition-shadow flex flex-col"
+            className="relative bg-[var(--dn-sheet)] border border-[var(--dn-rule-strong)] flex flex-col"
             style={{
               width: pageDimensions.width,
               minHeight: pageDimensions.minHeight,

@@ -85,7 +85,7 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         ...newMessages,
         {
           role: 'assistant',
-          content: `⚠️ Error: ${err.message || 'Failed to connect to D-Ai backend'}`,
+          content: `Error: ${err.message || 'Failed to connect to D-Ai backend'}`,
         },
       ]);
     } finally {
@@ -147,11 +147,11 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
   };
 
   return (
-    <div className="flex flex-col h-full bg-white border-l border-slate-200 shadow-xl w-80 sm:w-96 z-30 select-none">
+    <div className="flex flex-col h-full bg-[var(--dn-sheet)] border-l border-[var(--dn-rule)] w-80 sm:w-96 z-30 select-none">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--dn-rule)] bg-[var(--dn-desk)]">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-xs">
+          <div className="w-7 h-7 rounded-md bg-[var(--dn-accent)] flex items-center justify-center text-[var(--dn-sheet)]">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
@@ -168,13 +168,15 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
           <button
             onClick={() => setShowKeyModal(!showKeyModal)}
             className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-200 transition"
-            title="Configure AI API Key (Groq / Gemini)"
+            aria-label="Configure AI API key"
+            title="Configure AI API key"
           >
             <Sparkles className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition"
+            aria-label="Close agent panel"
+            className="dn-btn min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[var(--dn-ink-secondary)] hover:text-[var(--dn-ink)] hover:bg-[var(--dn-well)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -241,9 +243,10 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         ))}
 
         {isLoading && (
-          <div className="flex items-center gap-2 text-slate-600 text-xs py-2">
-            <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span>Agent designing rich Word elements...</span>
+          <div role="status" aria-live="polite" className="space-y-2 py-2">
+            <div className="h-3 w-3/4 rounded dn-skeleton" />
+            <div className="h-3 w-1/2 rounded dn-skeleton" />
+            <span className="text-xs text-[var(--dn-ink-secondary)] block">Drafting document elements</span>
           </div>
         )}
 
@@ -297,7 +300,7 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         {/* Quick Prompts */}
         {messages.length <= 2 && (
           <div className="pt-2">
-            <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-2">
+            <p className="text-xs font-semibold text-[var(--dn-ink-secondary)] mb-2">
               Agent Document Ideas
             </p>
             <div className="space-y-1.5">
@@ -326,7 +329,7 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
       </div>
 
       {/* Input Form */}
-      <div className="p-3 border-t border-slate-200 bg-slate-50">
+      <div className="p-3 border-t border-[var(--dn-rule)] bg-[var(--dn-desk)]">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -339,12 +342,14 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
             value={inputPrompt}
             onChange={(e) => setInputPrompt(e.target.value)}
             placeholder="Ask AI to design tables, diagrams, layouts..."
-            className="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-full text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition shadow-xs"
+            aria-label="Ask D-Note agent"
+            className="w-full pl-3.5 pr-11 py-2.5 bg-[var(--dn-sheet)] border border-[var(--dn-rule-strong)] rounded-lg text-sm sm:text-xs text-[var(--dn-ink)] placeholder-[var(--dn-ink-muted)]"
           />
           <button
             type="submit"
             disabled={!inputPrompt.trim() || isLoading}
-            className="absolute right-1.5 p-1.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-40 transition shadow-xs"
+            aria-label="Send prompt"
+            className="dn-btn absolute right-1.5 min-w-[34px] min-h-[34px] flex items-center justify-center bg-[var(--dn-accent)] text-[var(--dn-sheet)] rounded-md hover:bg-[var(--dn-accent-hover)] disabled:opacity-40"
           >
             <Send className="w-3 h-3" />
           </button>
