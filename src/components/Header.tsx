@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   FileText,
   PenTool,
@@ -6,14 +6,17 @@ import {
   Download,
   Sparkles,
   Settings,
-  Cloud,
   CheckCircle2,
-  FileCheck,
+  AlertCircle,
+  Sun,
+  Moon,
+  X,
 } from 'lucide-react';
 import { DNoteDocument, AppMode } from '../types/document';
 import { exportToDocx } from '../services/docxExporter';
+import type { WorkspaceTheme } from '../App';
 
-interface Props {
+interface HeaderProps {
   document: DNoteDocument;
   saveStatus: 'saving' | 'saved' | 'unavailable' | 'protected';
   onUpdateDocument: (doc: DNoteDocument) => void;
@@ -21,9 +24,11 @@ interface Props {
   onChangeMode: (mode: AppMode) => void;
   isAgentOpen: boolean;
   onToggleAgent: () => void;
+  theme: WorkspaceTheme;
+  onToggleTheme: () => void;
 }
 
-export const Header: React.FC<Props> = ({
+export const Header: React.FC<HeaderProps> = ({
   document: doc,
   saveStatus,
   onUpdateDocument,
@@ -31,28 +36,56 @@ export const Header: React.FC<Props> = ({
   onChangeMode,
   isAgentOpen,
   onToggleAgent,
+  theme,
+  onToggleTheme,
 }) => {
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [showLayoutMenu, setShowLayoutMenu] = useState(false);
+  const layoutMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close layout settings popover on Escape or outside click
+  useEffect(() => {
+    if (!showLayoutMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLayoutMenu(false);
+    };
+    const handlePointerDown = (e: MouseEvent) => {
+      if (layoutMenuRef.current && !layoutMenuRef.current.contains(e.target as Node)) {
+        setShowLayoutMenu(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [showLayoutMenu]);
 
   const handleExport = async () => {
     try {
+      setExportError(null);
       setIsExporting(true);
       await exportToDocx(doc);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Export failed:', err);
-      alert('Failed to export Word document: ' + (err as any).message);
+      setExportError(
+        err?.message
+          ? `Unable to export .docx (${err.message}). Try again or check your document blocks.`
+          : 'Unable to export .docx. Check your document content and try again.'
+      );
     } finally {
       setIsExporting(false);
     }
   };
 
-  const toggleOrientation = () => {
+  const setOrientation = (orientation: 'portrait' | 'landscape') => {
     onUpdateDocument({
       ...doc,
       settings: {
         ...doc.settings,
-        orientation: doc.settings.orientation === 'portrait' ? 'landscape' : 'portrait',
+        orientation,
       },
     });
   };
@@ -67,149 +100,315 @@ export const Header: React.FC<Props> = ({
     });
   };
 
+  const modeItems: { id: AppMode; label: string; icon: React.ComponentType<any> }[] = [
+    { id: 'document', label: 'Document', icon: FileText },
+    { id: 'split', label: 'Split', icon: Columns2 },
+    { id: 'whiteboard', label: 'Whiteboard', icon: PenTool },
+  ];
+
   return (
-    <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between z-40 select-none shadow-xs">
+    <header
+      className="relative h-14 shrink-0 border-b px-3 sm:px-4 flex items-center justify-between gap-2 z-40"
+      style={{
+        backgroundColor: 'var(--surface-chrome)',
+        borderColor: 'var(--border-subtle)',
+        boxShadow: 'var(--shadow-chrome)',
+      }}
+    >
       {/* Brand & Document Title */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-black text-base shadow-sm">
-            D'
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            className="w-8 h-8 rounded-[8px] flex items-center justify-center font-bold text-sm tracking-tight"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--ink-on-accent)',
+            }}
+            aria-hidden="true"
+          >
+            D&apos;
           </div>
-          <span className="font-bold text-slate-900 tracking-tight hidden sm:inline text-sm">
-            D'Note
+          <span
+            className="font-semibold tracking-tight hidden sm:inline text-sm"
+            style={{ color: 'var(--ink-primary)' }}
+          >
+            D&apos;Note
           </span>
         </div>
 
-        <div className="h-5 w-px bg-slate-200 mx-1" />
+        <div
+          className="h-5 w-px shrink-0"
+          style={{ backgroundColor: 'var(--border-subtle)' }}
+          aria-hidden="true"
+        />
 
         <input
           type="text"
+          aria-label="Document title"
           value={doc.title}
           onChange={(e) => onUpdateDocument({ ...doc, title: e.target.value })}
-          className="font-medium text-slate-800 text-sm bg-transparent hover:bg-slate-100 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 rounded px-2 py-1 max-w-[180px] sm:max-w-xs transition"
-          title="Click to rename document"
+          placeholder="Untitled document"
+          className="font-medium text-base sm:text-sm bg-transparent rounded-[6px] px-2 py-1 min-w-0 max-w-[160px] sm:max-w-[260px] truncate transition-colors duration-150 hover-surface"
+          style={{ color: 'var(--ink-primary)' }}
+          title="Rename document"
         />
 
-        <div className={`hidden lg:flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${saveStatus === 'saved' ? 'text-emerald-700 bg-emerald-50' : 'text-amber-800 bg-amber-50'}`}>
-          {saveStatus === 'saved' && <CheckCircle2 className="w-3 h-3" />}
-          {saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'saving' ? 'Saving...' : 'Not saved'}
+        <div
+          role="status"
+          aria-live="polite"
+          className="hidden lg:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full shrink-0 border"
+          style={
+            saveStatus === 'saved'
+              ? {
+                  backgroundColor: 'var(--status-success-bg)',
+                  color: 'var(--status-success-ink)',
+                  borderColor: 'var(--status-success-border)',
+                }
+              : {
+                  backgroundColor: 'var(--status-warn-bg)',
+                  color: 'var(--status-warn-ink)',
+                  borderColor: 'var(--status-warn-border)',
+                }
+          }
+        >
+          {saveStatus === 'saved' ? (
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          <span>
+            {saveStatus === 'saved'
+              ? 'Saved locally'
+              : saveStatus === 'saving'
+              ? 'Saving…'
+              : 'Not saved'}
+          </span>
         </div>
       </div>
 
-      {/* Mode Switcher */}
-      <div className="flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
-        <button
-          onClick={() => onChangeMode('document')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'document'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Document</span>
-        </button>
-
-        <button
-          onClick={() => onChangeMode('split')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'split'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <Columns2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Split</span>
-        </button>
-
-        <button
-          onClick={() => onChangeMode('whiteboard')}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition ${
-            appMode === 'whiteboard'
-              ? 'bg-white text-blue-600 shadow-xs font-semibold'
-              : 'hover:text-slate-900'
-          }`}
-        >
-          <PenTool className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Whiteboard</span>
-        </button>
+      {/* Mode Switcher — concentric radii: outer 10px = inner 6px + 4px padding */}
+      <div
+        role="group"
+        aria-label="Workspace mode"
+        className="flex items-center p-1 rounded-[10px] border text-xs font-medium shrink-0"
+        style={{
+          backgroundColor: 'var(--surface-subtle)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {modeItems.map(({ id, label, icon: Icon }) => {
+          const isActive = appMode === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeMode(id)}
+              aria-pressed={isActive}
+              aria-label={`${label} view`}
+              className="pressable flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-[6px] cursor-pointer"
+              style={
+                isActive
+                  ? {
+                      backgroundColor: 'var(--surface-elevated)',
+                      color: 'var(--accent-ink)',
+                      boxShadow: 'var(--shadow-chrome)',
+                      fontWeight: 600,
+                    }
+                  : {
+                      color: 'var(--ink-secondary)',
+                    }
+              }
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Action Buttons: Layout, Export, AI */}
-      <div className="flex items-center gap-2">
+      {/* Action Buttons: Theme, Layout, Export, Agent */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Workspace Theme Toggle */}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light workspace theme' : 'Switch to dark workspace theme'}
+          aria-pressed={theme === 'dark'}
+          title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+          className="pressable hover-surface p-2 rounded-[8px] border cursor-pointer"
+          style={{
+            color: 'var(--ink-secondary)',
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--surface-chrome)',
+          }}
+        >
+          {theme === 'dark' ? (
+            <Sun className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Moon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+
         {/* Layout Settings Menu */}
-        <div className="relative">
+        <div className="relative" ref={layoutMenuRef}>
           <button
-            onClick={() => setShowLayoutMenu(!showLayoutMenu)}
-            className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition"
-            title="Page Layout Settings"
+            type="button"
+            onClick={() => setShowLayoutMenu((prev) => !prev)}
+            aria-label="Page layout settings"
+            aria-expanded={showLayoutMenu}
+            aria-haspopup="dialog"
+            title="Page layout settings"
+            className="pressable hover-surface p-2 rounded-[8px] border cursor-pointer"
+            style={{
+              color: showLayoutMenu ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+              borderColor: showLayoutMenu ? 'var(--accent-border)' : 'var(--border-subtle)',
+              backgroundColor: showLayoutMenu ? 'var(--accent-tint)' : 'var(--surface-chrome)',
+            }}
           >
-            <Settings className="w-4 h-4" />
+            <Settings className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
 
           {showLayoutMenu && (
-            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50 text-xs space-y-3">
+            <div
+              role="dialog"
+              aria-label="Page layout settings"
+              className="absolute right-0 mt-2 w-64 rounded-[14px] border p-3 z-50 text-xs space-y-3.5 scroll-contain max-h-[80dvh] overflow-y-auto"
+              style={{
+                backgroundColor: 'var(--surface-elevated)',
+                borderColor: 'var(--border-subtle)',
+                boxShadow: 'var(--shadow-popover)',
+                color: 'var(--ink-primary)',
+              }}
+            >
               <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Page Size</span>
+                <span className="font-semibold block mb-1.5" style={{ color: 'var(--ink-primary)' }}>
+                  Page size
+                </span>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {(['A4', 'Letter'] as const).map((size) => (
-                    <button
-                      key={size}
-                      onClick={() => setPageSize(size)}
-                      className={`py-1 rounded border text-center transition ${
-                        doc.settings.pageSize === size
-                          ? 'border-blue-500 bg-blue-50 text-blue-700 font-semibold'
-                          : 'border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
+                  {(['A4', 'Letter'] as const).map((size) => {
+                    const selected = doc.settings.pageSize === size;
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => setPageSize(size)}
+                        aria-pressed={selected}
+                        className="pressable py-1.5 rounded-[6px] border text-center cursor-pointer font-medium"
+                        style={
+                          selected
+                            ? {
+                                borderColor: 'var(--accent-solid)',
+                                backgroundColor: 'var(--accent-tint)',
+                                color: 'var(--accent-ink)',
+                              }
+                            : {
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--ink-secondary)',
+                              }
+                        }
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Orientation</span>
-                <button
-                  onClick={toggleOrientation}
-                  className="w-full py-1.5 rounded border border-slate-200 hover:bg-slate-50 text-center font-medium capitalize"
-                >
-                  {doc.settings.orientation} (Click to switch)
-                </button>
+                <span className="font-semibold block mb-1.5" style={{ color: 'var(--ink-primary)' }}>
+                  Orientation
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['portrait', 'landscape'] as const).map((orient) => {
+                    const selected = doc.settings.orientation === orient;
+                    return (
+                      <button
+                        key={orient}
+                        type="button"
+                        onClick={() => setOrientation(orient)}
+                        aria-pressed={selected}
+                        className="pressable py-1.5 rounded-[6px] border text-center cursor-pointer font-medium capitalize"
+                        style={
+                          selected
+                            ? {
+                                borderColor: 'var(--accent-solid)',
+                                backgroundColor: 'var(--accent-tint)',
+                                color: 'var(--accent-ink)',
+                              }
+                            : {
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--ink-secondary)',
+                              }
+                        }
+                      >
+                        {orient}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div>
-                <span className="font-semibold text-slate-800 block mb-1.5">Header & Footer</span>
-                <input
-                  type="text"
-                  placeholder="Header text..."
-                  value={doc.settings.header.text}
-                  onChange={(e) =>
-                    onUpdateDocument({
-                      ...doc,
-                      settings: {
-                        ...doc.settings,
-                        header: { ...doc.settings.header, text: e.target.value },
-                      },
-                    })
-                  }
-                  className="w-full mb-1 px-2 py-1 border border-slate-200 rounded text-xs"
-                />
-                <input
-                  type="text"
-                  placeholder="Footer text..."
-                  value={doc.settings.footer.text}
-                  onChange={(e) =>
-                    onUpdateDocument({
-                      ...doc,
-                      settings: {
-                        ...doc.settings,
-                        footer: { ...doc.settings.footer, text: e.target.value },
-                      },
-                    })
-                  }
-                  className="w-full px-2 py-1 border border-slate-200 rounded text-xs"
-                />
+              <div className="space-y-2">
+                <div>
+                  <label
+                    htmlFor="doc-header-text"
+                    className="font-semibold block mb-1"
+                    style={{ color: 'var(--ink-primary)' }}
+                  >
+                    Page header
+                  </label>
+                  <input
+                    id="doc-header-text"
+                    type="text"
+                    placeholder="e.g. Technical Specification"
+                    value={doc.settings.header.text}
+                    onChange={(e) =>
+                      onUpdateDocument({
+                        ...doc,
+                        settings: {
+                          ...doc.settings,
+                          header: { ...doc.settings.header, text: e.target.value },
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border rounded-[6px] text-base sm:text-xs"
+                    style={{
+                      backgroundColor: 'var(--surface-chrome)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--ink-primary)',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="doc-footer-text"
+                    className="font-semibold block mb-1"
+                    style={{ color: 'var(--ink-primary)' }}
+                  >
+                    Page footer
+                  </label>
+                  <input
+                    id="doc-footer-text"
+                    type="text"
+                    placeholder="e.g. Confidential"
+                    value={doc.settings.footer.text}
+                    onChange={(e) =>
+                      onUpdateDocument({
+                        ...doc,
+                        settings: {
+                          ...doc.settings,
+                          footer: { ...doc.settings.footer, text: e.target.value },
+                        },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border rounded-[6px] text-base sm:text-xs"
+                    style={{
+                      backgroundColor: 'var(--surface-chrome)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--ink-primary)',
+                    }}
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -217,28 +416,72 @@ export const Header: React.FC<Props> = ({
 
         {/* Word .docx Export Button */}
         <button
+          type="button"
           onClick={handleExport}
           disabled={isExporting}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50"
+          aria-label="Export document to Microsoft Word (.docx)"
           title="Export to Microsoft Word (.docx)"
+          className="pressable hover-surface flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border text-xs font-semibold cursor-pointer disabled:opacity-50"
+          style={{
+            backgroundColor: 'var(--surface-chrome)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--ink-primary)',
+          }}
         >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{isExporting ? 'Exporting...' : 'Export .docx'}</span>
+          <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span className="hidden sm:inline">{isExporting ? 'Exporting…' : 'Export .docx'}</span>
         </button>
 
-        {/* AI Agent Toggle */}
+        {/* AI Agent Toggle — single primary accent fill in top bar */}
         <button
+          type="button"
           onClick={onToggleAgent}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition shadow-xs ${
+          aria-pressed={isAgentOpen}
+          aria-label={isAgentOpen ? "Close D'Note Agent panel" : "Open D'Note Agent panel"}
+          className="pressable hover-accent flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer border"
+          style={
             isAgentOpen
-              ? 'bg-blue-600 text-white shadow-blue-200'
-              : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
-          }`}
+              ? {
+                  backgroundColor: 'var(--accent-solid)',
+                  borderColor: 'var(--accent-solid)',
+                  color: 'var(--ink-on-accent)',
+                }
+              : {
+                  backgroundColor: 'var(--accent-tint)',
+                  borderColor: 'var(--accent-border)',
+                  color: 'var(--accent-ink)',
+                }
+          }
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>Agent</span>
         </button>
       </div>
+
+      {/* Inline export error toast (replaces browser alert) */}
+      {exportError && (
+        <div
+          role="alert"
+          className="absolute right-4 top-16 z-50 max-w-sm flex items-start gap-2 rounded-[10px] border px-3 py-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            borderColor: 'var(--status-danger-border)',
+            color: 'var(--status-danger-ink)',
+            boxShadow: 'var(--shadow-floating)',
+          }}
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="flex-1 leading-relaxed">{exportError}</span>
+          <button
+            type="button"
+            onClick={() => setExportError(null)}
+            aria-label="Dismiss export error"
+            className="p-0.5 rounded-[4px] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </header>
   );
 };

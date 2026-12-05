@@ -1,20 +1,20 @@
 import React from 'react';
-import { DNoteDocument, DNoteBlock, TableBlock, CalloutBlock, WhiteboardBlock, MathBlock, HeadingBlock, ParagraphBlock } from '../../types/document';
+import { DNoteDocument, DNoteBlock } from '../../types/document';
 import { HeadingBlockView } from './blocks/HeadingBlockView';
 import { ParagraphBlockView } from './blocks/ParagraphBlockView';
 import { TableBlockView } from './blocks/TableBlockView';
 import { CalloutBlockView } from './blocks/CalloutBlockView';
 import { MathBlockView } from './blocks/MathBlockView';
 import { WhiteboardBlockView } from './blocks/WhiteboardBlockView';
-import { Plus, Type, Heading, Table, Lightbulb, PenTool, Hash, FilePlus } from 'lucide-react';
+import { Type, Heading, Table, Lightbulb, PenTool, Hash, FilePlus } from 'lucide-react';
 
-interface Props {
+interface PaginatedDocumentViewProps {
   document: DNoteDocument;
   onUpdateDocument: (updated: DNoteDocument) => void;
   onExpandWhiteboard?: (blockId: string) => void;
 }
 
-export const PaginatedDocumentView: React.FC<Props> = ({
+export const PaginatedDocumentView: React.FC<PaginatedDocumentViewProps> = ({
   document: doc,
   onUpdateDocument,
   onExpandWhiteboard,
@@ -50,7 +50,7 @@ export const PaginatedDocumentView: React.FC<Props> = ({
 
   const addBlock = (type: DNoteBlock['type']) => {
     let newBlock: DNoteBlock;
-    const id = 'blk-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
+    const id = 'blk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
 
     if (type === 'heading') {
       newBlock = { id, type: 'heading', level: 2, text: 'New Section' };
@@ -67,7 +67,7 @@ export const PaginatedDocumentView: React.FC<Props> = ({
         ],
         style: {
           zebra: true,
-          headerBg: '#1e40af',
+          headerBg: '#286482',
           headerTextColor: '#ffffff',
           borderColor: '#cbd5e1',
           borderWidth: 1,
@@ -121,27 +121,52 @@ export const PaginatedDocumentView: React.FC<Props> = ({
   const padBottom = `${Math.round(settings.margins.bottom * 3.78)}px`;
   const padLeft = `${Math.round(settings.margins.left * 3.78)}px`;
 
+  const insertActions: { type: DNoteBlock['type']; label: string; icon: React.ComponentType<any> }[] = [
+    { type: 'paragraph', label: 'Paragraph', icon: Type },
+    { type: 'heading', label: 'Heading', icon: Heading },
+    { type: 'table', label: 'Table', icon: Table },
+    { type: 'callout', label: 'Callout', icon: Lightbulb },
+    { type: 'whiteboard', label: 'Whiteboard', icon: PenTool },
+    { type: 'math', label: 'Math', icon: Hash },
+    { type: 'pagebreak', label: 'Page break', icon: FilePlus },
+  ];
+
   return (
-    <div className="flex flex-col items-center py-8 px-4 bg-slate-100/70 min-h-full font-sans">
-      {/* Top Document Ruler */}
+    <div
+      className="flex flex-col items-center py-8 px-4 min-h-full"
+      style={{ backgroundColor: 'var(--surface-canvas)' }}
+    >
+      {/* Top Document Ruler — tabular-nums, sentence case */}
       <div
-        className="hidden md:flex items-center justify-between text-[10px] text-slate-600 bg-white border border-slate-200 rounded-t shadow-xs px-4 py-1 mb-2 select-none"
-        style={{ width: pageDimensions.width }}
+        className="hidden md:flex items-center justify-between text-xs border rounded-[8px] px-4 py-1.5 mb-3 select-none tabular-nums"
+        style={{
+          width: pageDimensions.width,
+          maxWidth: '100%',
+          backgroundColor: 'var(--surface-chrome)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--ink-muted)',
+          boxShadow: 'var(--shadow-chrome)',
+        }}
       >
-        <span className="font-semibold text-slate-700">RULER (0 - {isLandscape ? '297mm' : '210mm'})</span>
-        <div className="flex gap-4">
-          <span>Margins: {settings.margins.top}mm T / {settings.margins.bottom}mm B / {settings.margins.left}mm L / {settings.margins.right}mm R</span>
-          <span>Orientation: {settings.orientation.toUpperCase()}</span>
-          <span>Size: {settings.pageSize}</span>
+        <span className="font-medium font-mono" style={{ color: 'var(--ink-secondary)' }}>
+          Ruler · 0–{isLandscape ? '297' : '210'} mm
+        </span>
+        <div className="flex items-center gap-4 font-mono">
+          <span>
+            Margins {settings.margins.top}/{settings.margins.right}/{settings.margins.bottom}/{settings.margins.left} mm
+          </span>
+          <span className="capitalize">{settings.orientation}</span>
+          <span>{settings.pageSize}</span>
         </div>
       </div>
 
       {/* Pages Container */}
-      <div className="space-y-8 flex flex-col items-center">
+      <div className="space-y-8 flex flex-col items-center max-w-full">
         {pages.map((pageBlocks, pageIndex) => (
-          <div
+          <article
             key={pageIndex}
-            className="relative bg-white shadow-md hover:shadow-lg border border-slate-200 transition-shadow flex flex-col"
+            aria-label={`Page ${pageIndex + 1} of ${pages.length}`}
+            className="relative flex flex-col border max-w-full"
             style={{
               width: pageDimensions.width,
               minHeight: pageDimensions.minHeight,
@@ -149,11 +174,15 @@ export const PaginatedDocumentView: React.FC<Props> = ({
               paddingRight: padRight,
               paddingBottom: padBottom,
               paddingLeft: padLeft,
+              backgroundColor: 'var(--surface-paper)',
+              borderColor: 'var(--border-subtle)',
+              boxShadow: 'var(--shadow-paper)',
+              color: '#18181b',
             }}
           >
             {/* Header Band */}
             <div
-              className="absolute top-0 left-0 right-0 px-8 py-3 border-b border-slate-100 flex items-center text-xs text-slate-600 select-none"
+              className="absolute top-0 left-0 right-0 px-8 py-3 border-b border-slate-100 flex items-center text-xs text-slate-500 select-none"
               style={{
                 justifyContent:
                   settings.header.alignment === 'center'
@@ -167,72 +196,98 @@ export const PaginatedDocumentView: React.FC<Props> = ({
             </div>
 
             {/* Main Content Flow */}
-            <div className="flex-1 w-full">
-              {pageBlocks.map((block) => {
-                const globalIndex = blocks.findIndex((b) => b.id === block.id);
-                if (block.type === 'heading') {
-                  return (
-                    <HeadingBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                    />
-                  );
-                } else if (block.type === 'paragraph') {
-                  return (
-                    <ParagraphBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                    />
-                  );
-                } else if (block.type === 'table') {
-                  return (
-                    <TableBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                    />
-                  );
-                } else if (block.type === 'callout') {
-                  return (
-                    <CalloutBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                    />
-                  );
-                } else if (block.type === 'math') {
-                  return (
-                    <MathBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                    />
-                  );
-                } else if (block.type === 'whiteboard') {
-                  return (
-                    <WhiteboardBlockView
-                      key={block.id}
-                      block={block}
-                      onChange={(u) => handleBlockChange(globalIndex, u)}
-                      onDelete={() => handleBlockDelete(globalIndex)}
-                      onExpandToBoard={() => onExpandWhiteboard?.(block.id)}
-                    />
-                  );
-                }
-                return null;
-              })}
+            <div className="flex-1 w-full min-w-0">
+              {blocks.length === 0 && pageIndex === 0 ? (
+                <div className="my-16 mx-auto max-w-sm text-center p-6 rounded-[12px] border border-dashed border-slate-300 bg-slate-50/70">
+                  <p className="text-sm font-semibold text-slate-900 mb-1">Empty document</p>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-4">
+                    Add a heading, paragraph, table, or whiteboard diagram below, or ask the Agent to draft a page.
+                  </p>
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => addBlock('heading')}
+                      className="pressable px-3 py-1.5 rounded-[8px] text-xs font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--accent-solid)' }}
+                    >
+                      Add heading
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addBlock('paragraph')}
+                      className="pressable px-3 py-1.5 rounded-[8px] text-xs font-medium border border-slate-300 bg-white text-slate-800 cursor-pointer"
+                    >
+                      Add paragraph
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                pageBlocks.map((block) => {
+                  const globalIndex = blocks.findIndex((b) => b.id === block.id);
+                  if (block.type === 'heading') {
+                    return (
+                      <HeadingBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                      />
+                    );
+                  } else if (block.type === 'paragraph') {
+                    return (
+                      <ParagraphBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                      />
+                    );
+                  } else if (block.type === 'table') {
+                    return (
+                      <TableBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                      />
+                    );
+                  } else if (block.type === 'callout') {
+                    return (
+                      <CalloutBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                      />
+                    );
+                  } else if (block.type === 'math') {
+                    return (
+                      <MathBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                      />
+                    );
+                  } else if (block.type === 'whiteboard') {
+                    return (
+                      <WhiteboardBlockView
+                        key={block.id}
+                        block={block}
+                        onChange={(u) => handleBlockChange(globalIndex, u)}
+                        onDelete={() => handleBlockDelete(globalIndex)}
+                        onExpandToBoard={() => onExpandWhiteboard?.(block.id)}
+                      />
+                    );
+                  }
+                  return null;
+                })
+              )}
             </div>
 
             {/* Footer Band */}
             <div
-              className="absolute bottom-0 left-0 right-0 px-8 py-3 border-t border-slate-100 flex items-center text-xs text-slate-600 select-none"
+              className="absolute bottom-0 left-0 right-0 px-8 py-3 border-t border-slate-100 flex items-center text-xs text-slate-500 select-none tabular-nums"
               style={{
                 justifyContent:
                   settings.footer.alignment === 'center'
@@ -247,54 +302,33 @@ export const PaginatedDocumentView: React.FC<Props> = ({
                 {settings.footer.showPageNumber && `Page ${pageIndex + 1} of ${pages.length}`}
               </span>
             </div>
-          </div>
+          </article>
         ))}
       </div>
 
-      {/* In-Page Quick Insert Action Bar */}
-      <div className="sticky bottom-6 mt-6 z-20 flex items-center gap-1.5 p-1.5 bg-white/90 backdrop-blur-md border border-slate-300 rounded-full shadow-lg">
-        <button
-          onClick={() => addBlock('paragraph')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <Type className="w-3.5 h-3.5" /> Paragraph
-        </button>
-        <button
-          onClick={() => addBlock('heading')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <Heading className="w-3.5 h-3.5" /> Heading
-        </button>
-        <button
-          onClick={() => addBlock('table')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <Table className="w-3.5 h-3.5" /> Table
-        </button>
-        <button
-          onClick={() => addBlock('callout')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <Lightbulb className="w-3.5 h-3.5" /> Callout
-        </button>
-        <button
-          onClick={() => addBlock('whiteboard')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <PenTool className="w-3.5 h-3.5" /> Whiteboard
-        </button>
-        <button
-          onClick={() => addBlock('math')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <Hash className="w-3.5 h-3.5" /> Math
-        </button>
-        <button
-          onClick={() => addBlock('pagebreak')}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-blue-600 transition"
-        >
-          <FilePlus className="w-3.5 h-3.5" /> Page Break
-        </button>
+      {/* In-Page Quick Insert Action Bar — concentric radii: outer 14px = inner 8px + 6px padding */}
+      <div
+        role="toolbar"
+        aria-label="Insert document block"
+        className="sticky bottom-5 mt-6 z-20 flex items-center gap-1 p-1.5 border rounded-[14px] max-w-full overflow-x-auto scroll-contain"
+        style={{
+          backgroundColor: 'var(--surface-elevated)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-floating)',
+        }}
+      >
+        {insertActions.map(({ type, label, icon: Icon }) => (
+          <button
+            key={type}
+            type="button"
+            onClick={() => addBlock(type)}
+            className="pressable hover-surface flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-medium shrink-0 cursor-pointer"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
     </div>
   );

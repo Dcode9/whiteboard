@@ -1,15 +1,23 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { WhiteboardBlock, WhiteboardDrawingElement } from '../../../types/document';
 import { Pen, Square, Circle, MoveRight, Eraser, Trash2, Maximize2 } from 'lucide-react';
 
-interface Props {
+interface WhiteboardBlockViewProps {
   block: WhiteboardBlock;
   onChange: (updated: WhiteboardBlock) => void;
   onDelete: () => void;
   onExpandToBoard?: () => void;
 }
 
-export const WhiteboardBlockView: React.FC<Props> = ({
+const BLOCK_SWATCHES = [
+  { hex: '#286482', label: 'Ink blue' },
+  { hex: '#059669', label: 'Emerald' },
+  { hex: '#bf4520', label: 'Editorial coral' },
+  { hex: '#d97706', label: 'Amber' },
+  { hex: '#18181b', label: 'Charcoal' },
+];
+
+export const WhiteboardBlockView: React.FC<WhiteboardBlockViewProps> = ({
   block,
   onChange,
   onDelete,
@@ -17,14 +25,13 @@ export const WhiteboardBlockView: React.FC<Props> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [activeTool, setActiveTool] = useState<'pen' | 'rect' | 'circle' | 'arrow' | 'eraser'>('pen');
-  const [activeColor, setActiveColor] = useState('#2563eb');
-  const [strokeWidth, setStrokeWidth] = useState(2);
+  const [activeColor, setActiveColor] = useState('#286482');
+  const [strokeWidth] = useState(2);
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentPath, setCurrentPath] = useState<{ x: number; y: number }[]>([]);
   const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
 
-  // Redraw canvas whenever block elements change
-  const renderCanvas = () => {
+  const renderCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -34,26 +41,22 @@ export const WhiteboardBlockView: React.FC<Props> = ({
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Draw subtle grid pattern
-    ctx.strokeStyle = '#f1f5f9';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < canvas.width; x += 20) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y < canvas.height; y += 20) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
+    // Subtle 20px (4px-grid aligned) technical dot grid
+    ctx.fillStyle = '#e2e8f0';
+    for (let x = 20; x < canvas.width; x += 20) {
+      for (let y = 20; y < canvas.height; y += 20) {
+        ctx.beginPath();
+        ctx.arc(x, y, 0.9, 0, 2 * Math.PI);
+        ctx.fill();
+      }
     }
 
     // Draw saved elements
     for (const el of block.elements) {
       ctx.strokeStyle = el.color;
       ctx.lineWidth = el.strokeWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.fillStyle = el.fillColor || 'transparent';
 
       if (el.type === 'rect') {
@@ -61,12 +64,24 @@ export const WhiteboardBlockView: React.FC<Props> = ({
         const y = el.y || 0;
         const w = el.width || 100;
         const h = el.height || 60;
-        if (el.fillColor) ctx.fillRect(x, y, w, h);
-        ctx.strokeRect(x, y, w, h);
+        const r = Math.min(6, w / 4, h / 4);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        if (el.fillColor) ctx.fill();
+        ctx.stroke();
 
         if (el.text) {
           ctx.fillStyle = el.color;
-          ctx.font = '600 12px sans-serif';
+          ctx.font = '600 12px Geist, ui-sans-serif, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(el.text, x + w / 2, y + h / 2 + 4);
         }
@@ -82,7 +97,7 @@ export const WhiteboardBlockView: React.FC<Props> = ({
 
         if (el.text) {
           ctx.fillStyle = el.color;
-          ctx.font = '600 12px sans-serif';
+          ctx.font = '600 12px Geist, ui-sans-serif, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(el.text, cx, cy + 4);
         }
@@ -94,7 +109,6 @@ export const WhiteboardBlockView: React.FC<Props> = ({
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
 
-        // Arrowhead
         const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
         ctx.beginPath();
         ctx.moveTo(p2.x, p2.y);
@@ -104,8 +118,6 @@ export const WhiteboardBlockView: React.FC<Props> = ({
         ctx.fillStyle = el.color;
         ctx.fill();
       } else if (el.type === 'path' && el.points && el.points.length > 0) {
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
         ctx.beginPath();
         el.points.forEach((pt, idx) => {
           if (idx === 0) ctx.moveTo(pt.x, pt.y);
@@ -114,11 +126,11 @@ export const WhiteboardBlockView: React.FC<Props> = ({
         ctx.stroke();
       }
     }
-  };
+  }, [block.elements]);
 
   useEffect(() => {
     renderCanvas();
-  }, [block.elements]);
+  }, [renderCanvas]);
 
   const getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -141,7 +153,6 @@ export const WhiteboardBlockView: React.FC<Props> = ({
     if (activeTool === 'pen') {
       setCurrentPath([coords]);
     } else if (activeTool === 'eraser') {
-      // Remove elements near point
       const filtered = block.elements.filter((el) => {
         if (el.x !== undefined && el.y !== undefined && el.width !== undefined && el.height !== undefined) {
           return !(
@@ -165,7 +176,6 @@ export const WhiteboardBlockView: React.FC<Props> = ({
       const nextPath = [...currentPath, coords];
       setCurrentPath(nextPath);
 
-      // Quick preview on canvas
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (ctx && nextPath.length >= 2) {
@@ -247,93 +257,112 @@ export const WhiteboardBlockView: React.FC<Props> = ({
     onChange({ ...block, elements: [] });
   };
 
+  const toolItems: { id: 'pen' | 'rect' | 'circle' | 'arrow' | 'eraser'; label: string; icon: React.ComponentType<any> }[] = [
+    { id: 'pen', label: 'Pen and stylus', icon: Pen },
+    { id: 'rect', label: 'Rectangle', icon: Square },
+    { id: 'circle', label: 'Circle', icon: Circle },
+    { id: 'arrow', label: 'Arrow', icon: MoveRight },
+    { id: 'eraser', label: 'Eraser', icon: Eraser },
+  ];
+
   return (
-    <div className="group relative my-4 border border-slate-200 rounded-lg overflow-hidden bg-white shadow-xs">
+    <div className="group relative my-4 border border-slate-200 rounded-[10px] overflow-hidden bg-white">
       {/* Canvas Header & Drawing Controls */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <input
             type="text"
+            aria-label="Embedded whiteboard title"
             value={block.title || ''}
             onChange={(e) => onChange({ ...block, title: e.target.value })}
-            placeholder="Canvas Title..."
-            className="font-semibold text-slate-800 bg-transparent focus:outline-none focus:ring-1 focus:ring-blue-400 rounded px-1"
+            placeholder="Canvas title…"
+            className="font-semibold text-zinc-800 bg-transparent rounded-[4px] px-1 min-w-0 max-w-[160px]"
           />
 
           {/* Tools */}
-          <div className="flex items-center gap-1 ml-2 border-l border-slate-200 pl-2">
-            <button
-              onClick={() => setActiveTool('pen')}
-              className={`p-1 rounded transition ${activeTool === 'pen' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-200 text-slate-600'}`}
-              title="Pen / Stylus"
-            >
-              <Pen className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setActiveTool('rect')}
-              className={`p-1 rounded transition ${activeTool === 'rect' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-200 text-slate-600'}`}
-              title="Rectangle"
-            >
-              <Square className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setActiveTool('circle')}
-              className={`p-1 rounded transition ${activeTool === 'circle' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-200 text-slate-600'}`}
-              title="Circle"
-            >
-              <Circle className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setActiveTool('arrow')}
-              className={`p-1 rounded transition ${activeTool === 'arrow' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-200 text-slate-600'}`}
-              title="Arrow"
-            >
-              <MoveRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setActiveTool('eraser')}
-              className={`p-1 rounded transition ${activeTool === 'eraser' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-200 text-slate-600'}`}
-              title="Eraser"
-            >
-              <Eraser className="w-3.5 h-3.5" />
-            </button>
+          <div
+            role="toolbar"
+            aria-label="Embedded whiteboard tools"
+            className="flex items-center gap-0.5 border-l border-slate-200 pl-2"
+          >
+            {toolItems.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTool(id)}
+                aria-label={label}
+                aria-pressed={activeTool === id}
+                title={label}
+                className={`pressable p-1.5 rounded-[6px] cursor-pointer ${
+                  activeTool === id
+                    ? 'bg-[#edf5f9] text-[#1d4c63]'
+                    : 'hover:bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            ))}
           </div>
 
           {/* Color Palette */}
-          <div className="flex items-center gap-1 ml-2 border-l border-slate-200 pl-2">
-            {['#2563eb', '#059669', '#dc2626', '#d97706', '#0f172a'].map((c) => (
-              <button
-                key={c}
-                onClick={() => setActiveColor(c)}
-                className={`w-3.5 h-3.5 rounded-full border ${activeColor === c ? 'border-blue-600 scale-110' : 'border-slate-300'}`}
-                style={{ backgroundColor: c }}
-              />
-            ))}
+          <div
+            role="group"
+            aria-label="Embedded whiteboard stroke color"
+            className="flex items-center gap-1 border-l border-slate-200 pl-2"
+          >
+            {BLOCK_SWATCHES.map((swatch) => {
+              const active = activeColor === swatch.hex;
+              return (
+                <button
+                  key={swatch.hex}
+                  type="button"
+                  onClick={() => setActiveColor(swatch.hex)}
+                  aria-label={`Set stroke color to ${swatch.label}`}
+                  aria-pressed={active}
+                  title={swatch.label}
+                  className="pressable w-3.5 h-3.5 rounded-full border border-white cursor-pointer"
+                  style={{
+                    backgroundColor: swatch.hex,
+                    boxShadow: active ? '0 0 0 1.5px #18181b' : '0 0 0 1px rgba(15,23,42,0.2)',
+                  }}
+                />
+              );
+            })}
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[11px] font-mono text-slate-500 tabular-nums hidden sm:inline">
+            {block.elements.length} {block.elements.length === 1 ? 'item' : 'items'}
+          </span>
           <button
+            type="button"
             onClick={clearCanvas}
-            className="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs transition"
+            disabled={block.elements.length === 0}
+            aria-label="Clear embedded whiteboard"
+            className="pressable px-2 py-1 rounded-[6px] bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium disabled:opacity-40 cursor-pointer"
           >
             Clear
           </button>
           {onExpandToBoard && (
             <button
+              type="button"
               onClick={onExpandToBoard}
-              className="p-1 text-slate-500 hover:text-blue-600 transition"
-              title="Expand to Full Board"
+              aria-label="Expand to full whiteboard"
+              title="Expand to full whiteboard"
+              className="pressable p-1.5 rounded-[6px] text-slate-500 hover:text-[#286482] hover:bg-slate-200/70 cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
+              <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
           <button
+            type="button"
             onClick={onDelete}
-            className="p-1 text-slate-400 hover:text-red-500 transition"
-            title="Delete drawing canvas"
+            aria-label="Delete whiteboard block"
+            title="Delete whiteboard block"
+            className="pressable p-1.5 rounded-[6px] text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -342,6 +371,7 @@ export const WhiteboardBlockView: React.FC<Props> = ({
       <div className="relative w-full overflow-hidden bg-white">
         <canvas
           ref={canvasRef}
+          aria-label={`Embedded whiteboard canvas: ${block.title || 'Untitled'}`}
           width={block.width || 650}
           height={block.height || 240}
           onPointerDown={handlePointerDown}
