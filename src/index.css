@@ -1,17 +1,234 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+/* ==========================================================================
+   D'Note Semantic Design Tokens
+   ========================================================================== */
+:root {
+  /* Fonts */
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Surfaces (Light studio workspace) */
+  --surface-canvas: #f4f5f7;
+  --surface-chrome: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-elevated: #ffffff;
+  --surface-hover: #eef1f5;
+  --surface-active: #e5ebf1;
+  --surface-paper: #ffffff;
+
+  /* Ink / Text (never pure #000000) */
+  --ink-primary: #18181b;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --ink-on-accent: #ffffff;
+
+  /* Structural Borders */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* Single Primary Accent — D'Note Ink Blue (saturation < 80%, AA contrast on white) */
+  --accent-solid: #286482;
+  --accent-hover: #1f516a;
+  --accent-tint: #edf5f9;
+  --accent-border: #b8d5e3;
+  --accent-ink: #1d4c63;
+
+  /* Status Roles */
+  --status-success-bg: #ecfdf5;
+  --status-success-ink: #065f46;
+  --status-success-border: #a7f3d0;
+  --status-warn-bg: #fffbeb;
+  --status-warn-ink: #92400e;
+  --status-warn-border: #fde68a;
+  --status-danger-bg: #fef2f2;
+  --status-danger-ink: #b91c1c;
+  --status-danger-border: #fecaca;
+
+  /* Concentric Radius Scale (outer = inner + padding) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+
+  /* Layered Elevation Shadows */
+  --shadow-chrome: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-floating: 0 4px 16px rgba(24, 24, 27, 0.08), 0 1px 3px rgba(24, 24, 27, 0.06);
+  --shadow-popover: 0 12px 32px rgba(24, 24, 27, 0.12), 0 2px 6px rgba(24, 24, 27, 0.06);
+  --shadow-paper: 0 2px 8px rgba(24, 24, 27, 0.06), 0 1px 2px rgba(24, 24, 27, 0.04);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 150ms;
+  --dur-med: 220ms;
+  --dur-panel: 320ms;
+
+  /* Scrollbar */
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+
+  /* Canvas Grid */
+  --canvas-bg: #ffffff;
+  --canvas-dot: #cbd5e1;
+}
+
+[data-theme="dark"] {
+  --surface-canvas: #14161a;
+  --surface-chrome: #1b1e24;
+  --surface-subtle: #22262e;
+  --surface-elevated: #232730;
+  --surface-hover: #2a2f3a;
+  --surface-active: #323846;
+  /* Document paper remains authentic white paper for true WYSIWYG Word fidelity */
+  --surface-paper: #ffffff;
+
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --ink-on-accent: #ffffff;
+
+  --border-subtle: #2d333f;
+  --border-strong: #3e4656;
+
+  --accent-solid: #3a82a6;
+  --accent-hover: #4a93b8;
+  --accent-tint: #1b2f3b;
+  --accent-border: #2c5166;
+  --accent-ink: #93cce8;
+
+  --status-success-bg: #0f2922;
+  --status-success-ink: #6ee7b7;
+  --status-success-border: #17493b;
+  --status-warn-bg: #2e220f;
+  --status-warn-ink: #fcd34d;
+  --status-warn-border: #573e16;
+  --status-danger-bg: #321619;
+  --status-danger-ink: #fca5a5;
+  --status-danger-border: #5c2328;
+
+  --shadow-chrome: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-paper: 0 6px 24px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2);
+
+  --scrollbar-thumb: #3e4656;
+  --scrollbar-thumb-hover: #556075;
+
+  --canvas-bg: #181b20;
+  --canvas-dot: #333b48;
+}
+
+@theme {
+  --color-blue-600: #286482;
+  --color-blue-700: #1f516a;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ==========================================================================
+   Base Document & Typography
+   ========================================================================== */
 @layer base {
+  html {
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+  }
+
   body {
-    @apply antialiased text-slate-900 bg-slate-100;
     margin: 0;
     padding: 0;
-    overflow: hidden;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    overflow-x: clip;
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  /* Instant, high-contrast keyboard focus ring (WCAG 2.4.7 / 1.4.11) */
+  :is(button, a, input, textarea, select, [tabindex], [contenteditable="true"]):focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
-/* Custom subtle scrollbar */
+/* Suppress all transitions during a theme switch so colors never smear */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Skip to workspace link (WCAG 2.4.1) */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  inset-inline-start: 16px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-solid);
+  color: var(--ink-on-accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-floating);
+}
+
+.skip-link:focus-visible {
+  top: 12px;
+}
+
+/* Tactile button press (exact 0.96 scale, disabled excluded) */
+.pressable {
+  transition-property: transform, background-color, color, border-color, opacity;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+
+.pressable:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* Hover-only highlight gated behind hover-capable pointers */
+@media (hover: hover) {
+  .hover-surface:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+    color: var(--ink-primary);
+  }
+
+  .hover-accent:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .hover-danger:hover:not(:disabled) {
+    background-color: var(--status-danger-bg);
+    color: var(--status-danger-ink);
+  }
+}
+
+/* Tabular numbers for zoom %, coordinates, counts, ruler metrics */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scroll containment for panels, sidebars, menus, and document viewport */
+.scroll-contain {
+  overscroll-behavior: contain;
+}
+
+/* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -22,16 +239,27 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
 }
 
-/* D'Note ink-blue accent: readable on white and consistent across editor tools. */
-@theme {
-  --color-blue-600: #286482;
-  --color-blue-700: #20546e;
+/* Reduced-motion support (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  .motion-safe-transition {
+    transition-duration: 0.01ms !important;
+  }
 }

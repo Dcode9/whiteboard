@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
   Send,
@@ -6,12 +6,12 @@ import {
   X,
   Bot,
   User,
-  Table,
   PenTool,
-  Lightbulb,
   FileSpreadsheet,
   Layers,
   ChevronRight,
+  KeyRound,
+  AlertCircle,
 } from 'lucide-react';
 import { DNoteDocument } from '../../types/document';
 import {
@@ -21,29 +21,55 @@ import {
   applyProposedChange,
 } from '../../services/agentService';
 
-interface Props {
+interface AgentPanelProps {
   document: DNoteDocument;
   onUpdateDocument: (updated: DNoteDocument) => void;
   onClose: () => void;
 }
 
-export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, onClose }) => {
-  const [messages, setMessages] = useState<AgentChatMessage[]>([
+interface PanelMessage extends AgentChatMessage {
+  isError?: boolean;
+}
+
+export const AgentPanel: React.FC<AgentPanelProps> = ({
+  document: doc,
+  onUpdateDocument,
+  onClose,
+}) => {
+  const [messages, setMessages] = useState<PanelMessage[]>([
     {
       role: 'assistant',
       content:
-        "I can help build styled tables, callouts, whiteboard diagrams, and page layouts in your document. What would you like to work on?",
+        'I can build styled tables, callouts, whiteboard diagrams, and page layouts directly in your document. What would you like to add or edit?',
     },
   ]);
   const [inputPrompt, setInputPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [proposedChanges, setProposedChanges] = useState<ProposedChange[]>([]);
 
+  const [showKeyModal, setShowKeyModal] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState(() => {
+    try {
+      return typeof window !== 'undefined' ? localStorage.getItem('d_ai_api_key') || '' : '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    if (!showKeyModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowKeyModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showKeyModal]);
+
   const handleSend = async (customPrompt?: string) => {
     const textToSend = (customPrompt || inputPrompt).trim();
     if (!textToSend || isLoading) return;
 
-    const newMessages: AgentChatMessage[] = [
+    const newMessages: PanelMessage[] = [
       ...messages,
       { role: 'user', content: textToSend },
     ];
@@ -52,14 +78,14 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
     setIsLoading(true);
 
     try {
-      let streamingContent = '';
       const { replyText, toolCalls } = await sendAgentPrompt(
         newMessages,
         doc,
         (partialText) => {
-          streamingContent = partialText;
-          // Clean up the display text by removing the raw JSON tool call blocks from user view
-          const cleanText = partialText.replace(/```json:tool_call[\s\S]*?```/g, '\n*(Constructing rich document elements...)*\n');
+          const cleanText = partialText.replace(
+            /```json:tool_call[\s\S]*?```/g,
+            '\n(Preparing document elements…)\n'
+          );
           setMessages([
             ...newMessages,
             { role: 'assistant', content: cleanText },
@@ -67,13 +93,14 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         }
       );
 
-      // Clean final response for chat display
       const finalCleanText = replyText.replace(/```json:tool_call[\s\S]*?```/g, '').trim();
       setMessages([
         ...newMessages,
         {
           role: 'assistant',
-          content: finalCleanText || "I've prepared the document updates below. Click Accept to apply them to your document.",
+          content:
+            finalCleanText ||
+            'Your document updates are ready below. Select Accept to insert them.',
         },
       ]);
 
@@ -85,7 +112,8 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         ...newMessages,
         {
           role: 'assistant',
-          content: `⚠️ Error: ${err.message || 'Failed to connect to D-Ai backend'}`,
+          isError: true,
+          content: `Unable to reach the D-Ai backend (${err.message || 'connection failed'}). Check your API key in the key settings above or try again.`,
         },
       ]);
     } finally {
@@ -114,152 +142,279 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
 
   const quickPrompts = [
     {
-      title: 'Formal Project Proposal',
-      prompt: 'Draft a formal project proposal with executive summary, an architecture table with zebra striping, a whiteboard diagram, and callouts.',
+      title: 'Formal project proposal',
+      prompt:
+        'Draft a formal project proposal with executive summary, an architecture table with zebra striping, a whiteboard diagram, and callouts.',
       icon: Layers,
     },
     {
-      title: 'Financial Model Table',
-      prompt: 'Create a styled financial projections table with Q1-Q4 revenue, margins, and a key insights callout.',
+      title: 'Financial model table',
+      prompt:
+        'Create a styled financial projections table with Q1–Q4 revenue, margins, and a key insights callout.',
       icon: FileSpreadsheet,
     },
     {
-      title: 'System Architecture Diagram',
-      prompt: 'Generate an architecture diagram on the whiteboard block connecting Web Client, D-Note AST Engine, and Word OpenXML Exporter.',
+      title: 'System architecture diagram',
+      prompt:
+        'Generate an architecture diagram on the whiteboard block connecting Web Client, D-Note AST Engine, and Word OpenXML Exporter.',
       icon: PenTool,
     },
   ];
 
-  const [showKeyModal, setShowKeyModal] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState(() => {
-    try {
-      return (typeof window !== 'undefined' ? localStorage.getItem('d_ai_api_key') || '' : '');
-    } catch {
-      return '';
-    }
-  });
-
   const saveApiKey = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('d_ai_api_key', apiKeyInput.trim());
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('d_ai_api_key', apiKeyInput.trim());
+      }
+    } catch {
+      // Ignore storage error
     }
     setShowKeyModal(false);
   };
 
   return (
-    <div className="flex flex-col h-full bg-white border-l border-slate-200 shadow-xl w-80 sm:w-96 z-30 select-none">
+    <aside
+      aria-label="D'Note Agent"
+      className="flex flex-col h-full border-l w-80 sm:w-96 max-w-full shrink-0 z-30"
+      style={{
+        backgroundColor: 'var(--surface-chrome)',
+        borderColor: 'var(--border-subtle)',
+        boxShadow: 'var(--shadow-floating)',
+        color: 'var(--ink-primary)',
+      }}
+    >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-xs">
-            <Sparkles className="w-4 h-4" />
+      <div
+        className="flex items-center justify-between px-4 py-3 border-b shrink-0"
+        style={{
+          backgroundColor: 'var(--surface-subtle)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--ink-on-accent)',
+            }}
+            aria-hidden="true"
+          >
+            <Sparkles className="w-4 h-4" strokeWidth={1.75} />
           </div>
-          <div>
-            <h2 className="text-sm font-medium text-slate-800 flex items-center gap-1.5">
-              D'Note Agent
-              <span className="text-[10px] font-medium bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold flex items-center gap-1.5 truncate" style={{ color: 'var(--ink-primary)' }}>
+              <span>D&apos;Note Agent</span>
+              <span
+                className="text-[11px] font-medium px-1.5 py-0.5 rounded-[4px] border shrink-0"
+                style={{
+                  backgroundColor: 'var(--accent-tint)',
+                  color: 'var(--accent-ink)',
+                  borderColor: 'var(--accent-border)',
+                }}
+              >
                 D-Ai
               </span>
             </h2>
-            <p className="text-[11px] text-slate-600">Direct Word AST Tool Calling</p>
+            <p className="text-xs truncate" style={{ color: 'var(--ink-muted)' }}>
+              Direct Word AST tool calling
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
-            onClick={() => setShowKeyModal(!showKeyModal)}
-            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-200 transition"
-            title="Configure AI API Key (Groq / Gemini)"
+            type="button"
+            onClick={() => setShowKeyModal((prev) => !prev)}
+            aria-label="Configure AI API key"
+            aria-expanded={showKeyModal}
+            title="Configure AI API key (Gemini / Groq)"
+            className="pressable hover-surface p-1.5 rounded-[6px] cursor-pointer"
+            style={{
+              color: showKeyModal ? 'var(--accent-ink)' : 'var(--ink-muted)',
+              backgroundColor: showKeyModal ? 'var(--accent-tint)' : 'transparent',
+            }}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <KeyRound className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition"
+            aria-label="Close agent panel"
+            title="Close agent panel"
+            className="pressable hover-surface p-1.5 rounded-[6px] cursor-pointer"
+            style={{ color: 'var(--ink-muted)' }}
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {showKeyModal && (
-        <div className="p-3 bg-blue-50/90 border-b border-blue-200 text-xs space-y-2">
-          <div className="font-semibold text-blue-900">Custom Model Key (Optional)</div>
-          <p className="text-[11px] text-slate-600">
-            Paste your Google Gemini (AIza...) or Groq (gsk_...) API key. If empty, D-Ai uses the server key or free fallback.
+        <div
+          className="p-3.5 border-b text-xs space-y-2 shrink-0"
+          style={{
+            backgroundColor: 'var(--accent-tint)',
+            borderColor: 'var(--accent-border)',
+          }}
+        >
+          <label
+            htmlFor="d-ai-api-key"
+            className="font-semibold block"
+            style={{ color: 'var(--accent-ink)' }}
+          >
+            Custom model API key (optional)
+          </label>
+          <p className="leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+            Enter a Google Gemini (AIza…) or Groq (gsk_…) key. Leave blank to use the default server key.
           </p>
           <input
+            id="d-ai-api-key"
             type="password"
-            placeholder="AIzaSy... or gsk_..."
+            placeholder="AIzaSy… or gsk_…"
             value={apiKeyInput}
             onChange={(e) => setApiKeyInput(e.target.value)}
-            className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-400 focus:outline-none"
+            className="w-full px-2.5 py-1.5 border rounded-[6px] text-base sm:text-xs font-mono"
+            style={{
+              backgroundColor: 'var(--surface-chrome)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--ink-primary)',
+            }}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-0.5">
             <button
+              type="button"
               onClick={() => setShowKeyModal(false)}
-              className="px-2 py-1 text-slate-600 hover:bg-slate-200 rounded text-[11px]"
+              className="pressable hover-surface px-2.5 py-1 rounded-[6px] text-xs font-medium cursor-pointer"
+              style={{ color: 'var(--ink-secondary)' }}
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={saveApiKey}
-              className="px-3 py-1 bg-blue-600 text-white font-medium rounded text-[11px] hover:bg-blue-700"
+              className="pressable hover-accent px-3 py-1 font-semibold rounded-[6px] text-xs cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--ink-on-accent)',
+              }}
             >
-              Save Key
+              Save key
             </button>
           </div>
         </div>
       )}
 
-      {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+      {/* Messages Scroll Area — overscroll-behavior: contain, text selectable */}
+      <div className="flex-1 min-h-0 overflow-y-auto scroll-contain p-4 space-y-3.5 text-xs">
         {messages.map((m, idx) => (
           <div
             key={idx}
             className={`flex gap-2.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             {m.role === 'assistant' && (
-              <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="w-3.5 h-3.5" />
+              <div
+                className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                style={
+                  m.isError
+                    ? {
+                        backgroundColor: 'var(--status-danger-bg)',
+                        color: 'var(--status-danger-ink)',
+                      }
+                    : {
+                        backgroundColor: 'var(--accent-tint)',
+                        color: 'var(--accent-ink)',
+                      }
+                }
+                aria-hidden="true"
+              >
+                {m.isError ? (
+                  <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Bot className="w-3.5 h-3.5" strokeWidth={1.75} />
+                )}
               </div>
             )}
             <div
-              className={`rounded-xl p-3 max-w-[85%] leading-relaxed ${
-                m.role === 'user'
-                  ? 'bg-blue-600 text-white rounded-tr-none'
-                  : 'bg-slate-100 text-slate-800 rounded-tl-none border border-slate-200/60'
+              role={m.isError ? 'alert' : undefined}
+              className={`rounded-[12px] p-3 max-w-[85%] leading-[1.55] break-words ${
+                m.role === 'user' ? 'rounded-tr-[4px]' : 'rounded-tl-[4px] border'
               }`}
+              style={
+                m.role === 'user'
+                  ? {
+                      backgroundColor: 'var(--accent-solid)',
+                      color: 'var(--ink-on-accent)',
+                    }
+                  : m.isError
+                  ? {
+                      backgroundColor: 'var(--status-danger-bg)',
+                      borderColor: 'var(--status-danger-border)',
+                      color: 'var(--status-danger-ink)',
+                    }
+                  : {
+                      backgroundColor: 'var(--surface-subtle)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--ink-primary)',
+                    }
+              }
             >
               <div className="whitespace-pre-wrap">{m.content}</div>
             </div>
             {m.role === 'user' && (
-              <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
-                <User className="w-3.5 h-3.5" />
+              <div
+                className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                style={{
+                  backgroundColor: 'var(--surface-hover)',
+                  color: 'var(--ink-secondary)',
+                }}
+                aria-hidden="true"
+              >
+                <User className="w-3.5 h-3.5" strokeWidth={1.75} />
               </div>
             )}
           </div>
         ))}
 
         {isLoading && (
-          <div className="flex items-center gap-2 text-slate-600 text-xs py-2">
-            <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <span>Agent designing rich Word elements...</span>
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 text-xs py-2"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <div
+              className="w-4 h-4 border-2 border-t-transparent rounded-full animate-spin shrink-0"
+              style={{ borderColor: 'var(--accent-solid)', borderTopColor: 'transparent' }}
+              aria-hidden="true"
+            />
+            <span>Designing document elements…</span>
           </div>
         )}
 
         {/* Proposed Changes Review Box */}
         {proposedChanges.length > 0 && (
-          <div className="mt-4 p-3 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-blue-900 text-xs flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                Proposed Elements ({proposedChanges.length})
+          <div
+            className="mt-4 p-3 rounded-[12px] border space-y-2"
+            style={{
+              backgroundColor: 'var(--accent-tint)',
+              borderColor: 'var(--accent-border)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="font-semibold text-xs flex items-center gap-1.5 tabular-nums"
+                style={{ color: 'var(--accent-ink)' }}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Proposed elements ({proposedChanges.length})</span>
               </span>
               <button
+                type="button"
                 onClick={handleAcceptAll}
-                className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+                className="text-xs font-semibold hover:underline cursor-pointer"
+                style={{ color: 'var(--accent-ink)' }}
               >
-                Accept All
+                Accept all
               </button>
             </div>
 
@@ -267,25 +422,45 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
               {proposedChanges.map((change) => (
                 <div
                   key={change.id}
-                  className="flex items-center justify-between p-2 bg-white rounded-lg border border-blue-100 shadow-xs text-xs"
+                  className="flex items-center justify-between gap-2 p-2 rounded-[8px] border text-xs"
+                  style={{
+                    backgroundColor: 'var(--surface-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
                 >
-                  <span className="text-slate-800 font-medium truncate max-w-[180px]">
+                  <span
+                    className="font-medium truncate min-w-0"
+                    style={{ color: 'var(--ink-primary)' }}
+                    title={change.description}
+                  >
                     {change.description}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
+                      type="button"
                       onClick={() => handleAcceptChange(change)}
-                      className="p-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition"
-                      title="Accept & Insert"
+                      aria-label={`Accept change: ${change.description}`}
+                      title="Accept and insert"
+                      className="pressable p-1.5 rounded-[6px] cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--status-success-bg)',
+                        color: 'var(--status-success-ink)',
+                      }}
                     >
-                      <Check className="w-3 h-3" />
+                      <Check className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleRejectChange(change.id)}
-                      className="p-1 rounded bg-slate-100 text-slate-500 hover:bg-red-100 hover:text-red-600 transition"
+                      aria-label={`Reject change: ${change.description}`}
                       title="Reject"
+                      className="pressable hover-danger p-1.5 rounded-[6px] cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--surface-subtle)',
+                        color: 'var(--ink-muted)',
+                      }}
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -297,8 +472,8 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         {/* Quick Prompts */}
         {messages.length <= 2 && (
           <div className="pt-2">
-            <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-2">
-              Agent Document Ideas
+            <p className="text-xs font-medium mb-2" style={{ color: 'var(--ink-muted)' }}>
+              Starter prompts
             </p>
             <div className="space-y-1.5">
               {quickPrompts.map((qp, i) => {
@@ -306,17 +481,35 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
                 return (
                   <button
                     key={i}
+                    type="button"
                     onClick={() => handleSend(qp.prompt)}
-                    className="w-full text-left p-2 rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50/50 transition flex items-start gap-2 text-slate-700 group"
+                    className="pressable hover-surface w-full text-left p-2.5 rounded-[10px] border flex items-start gap-2.5 cursor-pointer group"
+                    style={{
+                      backgroundColor: 'var(--surface-chrome)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--ink-primary)',
+                    }}
                   >
-                    <Icon className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                    <Icon
+                      className="w-4 h-4 shrink-0 mt-0.5"
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--accent-solid)' }}
+                      aria-hidden="true"
+                    />
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-slate-800 group-hover:text-blue-700">
+                      <div className="font-semibold text-xs" style={{ color: 'var(--ink-primary)' }}>
                         {qp.title}
                       </div>
-                      <div className="text-[10px] text-slate-600 truncate">{qp.prompt}</div>
+                      <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+                        {qp.prompt}
+                      </div>
                     </div>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 shrink-0 mt-1" />
+                    <ChevronRight
+                      className="w-3.5 h-3.5 shrink-0 mt-1"
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--ink-muted)' }}
+                      aria-hidden="true"
+                    />
                   </button>
                 );
               })}
@@ -326,7 +519,13 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
       </div>
 
       {/* Input Form */}
-      <div className="p-3 border-t border-slate-200 bg-slate-50">
+      <div
+        className="p-3 border-t shrink-0"
+        style={{
+          backgroundColor: 'var(--surface-subtle)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -336,20 +535,32 @@ export const AgentPanel: React.FC<Props> = ({ document: doc, onUpdateDocument, o
         >
           <input
             type="text"
+            aria-label="Prompt D'Note Agent"
             value={inputPrompt}
             onChange={(e) => setInputPrompt(e.target.value)}
-            placeholder="Ask AI to design tables, diagrams, layouts..."
-            className="w-full pl-3 pr-9 py-2 bg-white border border-slate-300 rounded-full text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition shadow-xs"
+            placeholder="Ask AI to build tables, diagrams, layouts…"
+            className="w-full pl-3.5 pr-10 py-2 border rounded-full text-base sm:text-xs transition-colors duration-150"
+            style={{
+              backgroundColor: 'var(--surface-chrome)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--ink-primary)',
+            }}
           />
           <button
             type="submit"
             disabled={!inputPrompt.trim() || isLoading}
-            className="absolute right-1.5 p-1.5 bg-blue-600 text-white rounded-full hover:bg-blue-700 disabled:opacity-40 transition shadow-xs"
+            aria-label="Send prompt"
+            title="Send prompt"
+            className="pressable hover-accent absolute right-1.5 p-1.5 rounded-full disabled:opacity-40 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--ink-on-accent)',
+            }}
           >
-            <Send className="w-3 h-3" />
+            <Send className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </form>
       </div>
-    </div>
+    </aside>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Pen,
   Square,
@@ -15,28 +15,51 @@ import {
   Hand,
   ZoomIn,
   ZoomOut,
-  Palette,
 } from 'lucide-react';
 import { WhiteboardDrawingElement } from '../../types/document';
+import type { WorkspaceTheme } from '../../App';
 
-interface Props {
+interface WhiteboardViewProps {
   onInsertToDocument?: (elements: WhiteboardDrawingElement[], title: string) => void;
+  theme?: WorkspaceTheme;
 }
 
-export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
+type ToolId = 'pan' | 'pen' | 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'eraser';
+
+const COLOR_SWATCHES = [
+  { hex: '#286482', label: 'Ink blue' },
+  { hex: '#059669', label: 'Emerald' },
+  { hex: '#bf4520', label: 'Editorial coral' },
+  { hex: '#d97706', label: 'Amber' },
+  { hex: '#0f766e', label: 'Teal' },
+  { hex: '#18181b', label: 'Charcoal' },
+];
+
+const STROKE_WIDTHS = [
+  { value: 2, label: 'Fine stroke (2px)' },
+  { value: 3, label: 'Medium stroke (3px)' },
+  { value: 5, label: 'Bold stroke (5px)' },
+];
+
+export const WhiteboardView: React.FC<WhiteboardViewProps> = ({
+  onInsertToDocument,
+  theme = 'light',
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [tool, setTool] = useState<'pen' | 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'eraser' | 'pan'>('pen');
-  const [color, setColor] = useState('#2563eb');
+  const [tool, setTool] = useState<ToolId>('pen');
+  const [color, setColor] = useState('#286482');
   const [strokeWidth, setStrokeWidth] = useState(3);
   const [elements, setElements] = useState<WhiteboardDrawingElement[]>([]);
-  const [history, setHistory] = useState<WhiteboardDrawingElement[][]>([]);
-  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [history, setHistory] = useState<WhiteboardDrawingElement[][]>([[]]);
+  const [historyIndex, setHistoryIndex] = useState(0);
 
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentPath, setCurrentPath] = useState<{ x: number; y: number }[]>([]);
   const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+  const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   // Zoom & Pan state
   const [zoom, setZoom] = useState(1);
@@ -45,68 +68,132 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
 
   // Save history state
-  const saveState = (newElements: WhiteboardDrawingElement[]) => {
-    const nextHistory = history.slice(0, historyIndex + 1);
-    nextHistory.push(newElements);
-    setHistory(nextHistory);
-    setHistoryIndex(nextHistory.length - 1);
-    setElements(newElements);
-  };
+  const saveState = useCallback(
+    (newElements: WhiteboardDrawingElement[]) => {
+      const nextHistory = history.slice(0, historyIndex + 1);
+      nextHistory.push(newElements);
+      setHistory(nextHistory);
+      setHistoryIndex(nextHistory.length - 1);
+      setElements(newElements);
+      setConfirmClear(false);
+    },
+    [history, historyIndex]
+  );
 
-  const undo = () => {
+  const undo = useCallback(() => {
     if (historyIndex > 0) {
-      setHistoryIndex(historyIndex - 1);
-      setElements(history[historyIndex - 1]);
+      const prevIdx = historyIndex - 1;
+      setHistoryIndex(prevIdx);
+      setElements(history[prevIdx]);
+      setConfirmClear(false);
     }
-  };
+  }, [history, historyIndex]);
 
-  const redo = () => {
+  const redo = useCallback(() => {
     if (historyIndex < history.length - 1) {
-      setHistoryIndex(historyIndex + 1);
-      setElements(history[historyIndex + 1]);
+      const nextIdx = historyIndex + 1;
+      setHistoryIndex(nextIdx);
+      setElements(history[nextIdx]);
+      setConfirmClear(false);
     }
-  };
+  }, [history, historyIndex]);
 
-  // Adjust canvas size to window/container
+  // Keyboard shortcuts (safe when typing in inputs/textareas/contentEditable)
   useEffect(() => {
-    const resize = () => {
-      const canvas = canvasRef.current;
-      const container = containerRef.current;
-      if (!canvas || !container) return;
-      canvas.width = container.clientWidth;
-      canvas.height = container.clientHeight;
-      draw();
-    };
-    resize();
-    window.addEventListener('resize', resize);
-    const observer = new ResizeObserver(resize);
-    if (containerRef.current) observer.observe(containerRef.current);
-    return () => {
-      window.removeEventListener('resize', resize);
-      observer.disconnect();
-    };
-  }, [elements, zoom, pan]);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
-  const draw = () => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      switch (e.key.toLowerCase()) {
+        case 'h':
+        case 'v':
+          setTool('pan');
+          break;
+        case 'p':
+          setTool('pen');
+          break;
+        case 'r':
+          setTool('rect');
+          break;
+        case 'o':
+          setTool('circle');
+          break;
+        case 't':
+          setTool('triangle');
+          break;
+        case 'l':
+          setTool('line');
+          break;
+        case 'a':
+          setTool('arrow');
+          break;
+        case 'e':
+          setTool('eraser');
+          break;
+        case '=':
+        case '+':
+          setZoom((z) => Math.min(3, Number((z + 0.1).toFixed(2))));
+          break;
+        case '-':
+          setZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))));
+          break;
+        case '0':
+          setZoom(1);
+          setPan({ x: 0, y: 0 });
+          break;
+        case 'escape':
+          setConfirmClear(false);
+          break;
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo]);
+
+  const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const canvasBg = theme === 'dark' ? '#181b20' : '#ffffff';
+    const dotColor = theme === 'dark' ? '#333b48' : '#cbd5e1';
+
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Grid pattern
-    ctx.fillStyle = '#ffffff';
+    // Canvas background
+    ctx.fillStyle = canvasBg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Apply pan & zoom
     ctx.translate(pan.x, pan.y);
     ctx.scale(zoom, zoom);
 
-    // Draw grid dots
-    ctx.fillStyle = '#cbd5e1';
-    const gridSize = 25;
+    // Draw 24px (4px-grid aligned) editorial dot grid
+    ctx.fillStyle = dotColor;
+    const gridSize = 24;
     const startX = -pan.x / zoom;
     const startY = -pan.y / zoom;
     const endX = startX + canvas.width / zoom;
@@ -124,6 +211,8 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
     for (const el of elements) {
       ctx.strokeStyle = el.color;
       ctx.lineWidth = el.strokeWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.fillStyle = el.fillColor || 'transparent';
 
       if (el.type === 'rect') {
@@ -131,8 +220,20 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
         const y = el.y || 0;
         const w = el.width || 100;
         const h = el.height || 60;
-        if (el.fillColor) ctx.fillRect(x, y, w, h);
-        ctx.strokeRect(x, y, w, h);
+        const r = Math.min(6, w / 4, h / 4);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        if (el.fillColor) ctx.fill();
+        ctx.stroke();
       } else if (el.type === 'circle') {
         const rx = (el.width || 80) / 2;
         const ry = (el.height || 80) / 2;
@@ -176,8 +277,6 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
         ctx.fillStyle = el.color;
         ctx.fill();
       } else if (el.type === 'path' && el.points && el.points.length > 0) {
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
         ctx.beginPath();
         el.points.forEach((pt, idx) => {
           if (idx === 0) ctx.moveTo(pt.x, pt.y);
@@ -188,11 +287,31 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
     }
 
     ctx.restore();
-  };
+  }, [elements, zoom, pan, theme]);
+
+  // Adjust canvas size to window/container
+  useEffect(() => {
+    const resize = () => {
+      const canvas = canvasRef.current;
+      const container = containerRef.current;
+      if (!canvas || !container) return;
+      canvas.width = container.clientWidth;
+      canvas.height = container.clientHeight;
+      draw();
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(resize);
+    if (containerRef.current) observer.observe(containerRef.current);
+    return () => {
+      window.removeEventListener('resize', resize);
+      observer.disconnect();
+    };
+  }, [draw]);
 
   useEffect(() => {
     draw();
-  }, [elements, zoom, pan]);
+  }, [draw]);
 
   const getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -240,13 +359,15 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const coords = getCanvasCoords(e);
+    setCursorCoords({ x: Math.round(coords.x), y: Math.round(coords.y) });
+
     if (isPanning) {
       setPan({ x: e.clientX - panStart.x, y: e.clientY - panStart.y });
       return;
     }
 
     if (!isDrawing) return;
-    const coords = getCanvasCoords(e);
 
     if (tool === 'pen') {
       const next = [...currentPath, coords];
@@ -380,159 +501,347 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
     a.click();
   };
 
+  const shapeTools: { id: ToolId; label: string; shortcut: string; icon: React.ComponentType<any> }[] = [
+    { id: 'rect', label: 'Rectangle', shortcut: 'R', icon: Square },
+    { id: 'circle', label: 'Circle or ellipse', shortcut: 'O', icon: Circle },
+    { id: 'triangle', label: 'Triangle', shortcut: 'T', icon: Triangle },
+    { id: 'line', label: 'Line', shortcut: 'L', icon: Minus },
+    { id: 'arrow', label: 'Arrow connector', shortcut: 'A', icon: MoveRight },
+  ];
+
+  const toolButtonStyle = (active: boolean) =>
+    active
+      ? {
+          backgroundColor: 'var(--accent-solid)',
+          color: 'var(--ink-on-accent)',
+        }
+      : {
+          color: 'var(--ink-secondary)',
+        };
+
   return (
-    <div ref={containerRef} className="relative w-full h-full bg-slate-50 overflow-hidden select-none">
-      {/* Floating Toolbar Dock (WebBoard Design Inspired) */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 p-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-lg text-slate-700">
-        {/* Selection & Pan */}
+    <div
+      ref={containerRef}
+      className="relative w-full h-full overflow-hidden"
+      style={{ backgroundColor: 'var(--canvas-bg)' }}
+    >
+      {/* Floating Toolbar Dock — concentric radii: outer 14px = inner 8px + 6px padding */}
+      <div
+        role="toolbar"
+        aria-label="Whiteboard drawing tools"
+        className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 p-1.5 rounded-[14px] border max-w-[calc(100%-24px)] overflow-x-auto scroll-contain"
+        style={{
+          backgroundColor: 'var(--surface-elevated)',
+          borderColor: 'var(--border-subtle)',
+          boxShadow: 'var(--shadow-floating)',
+        }}
+      >
+        {/* Pan */}
         <button
+          type="button"
           onClick={() => setTool('pan')}
-          className={`p-2 rounded-full transition ${tool === 'pan' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Pan Hand (or Middle Click / Shift+Drag)"
+          aria-label="Pan canvas (H or Shift+Drag)"
+          aria-pressed={tool === 'pan'}
+          title="Pan hand (H or Shift+Drag)"
+          className="pressable hover-surface p-2 rounded-[8px] cursor-pointer shrink-0"
+          style={toolButtonStyle(tool === 'pan')}
         >
-          <Hand className="w-4 h-4" />
+          <Hand className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
         {/* Pen */}
         <button
+          type="button"
           onClick={() => setTool('pen')}
-          className={`p-2 rounded-full transition ${tool === 'pen' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Pen / Stylus"
+          aria-label="Pen and stylus (P)"
+          aria-pressed={tool === 'pen'}
+          title="Pen / Stylus (P)"
+          className="pressable hover-surface p-2 rounded-[8px] cursor-pointer shrink-0"
+          style={toolButtonStyle(tool === 'pen')}
         >
-          <Pen className="w-4 h-4" />
+          <Pen className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
         {/* Shapes */}
-        <button
-          onClick={() => setTool('rect')}
-          className={`p-2 rounded-full transition ${tool === 'rect' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Rectangle"
-        >
-          <Square className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => setTool('circle')}
-          className={`p-2 rounded-full transition ${tool === 'circle' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Circle / Ellipse"
-        >
-          <Circle className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => setTool('triangle')}
-          className={`p-2 rounded-full transition ${tool === 'triangle' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Triangle"
-        >
-          <Triangle className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => setTool('line')}
-          className={`p-2 rounded-full transition ${tool === 'line' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Line"
-        >
-          <Minus className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => setTool('arrow')}
-          className={`p-2 rounded-full transition ${tool === 'arrow' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Arrow Connector"
-        >
-          <MoveRight className="w-4 h-4" />
-        </button>
+        {shapeTools.map(({ id, label, shortcut, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTool(id)}
+            aria-label={`${label} (${shortcut})`}
+            aria-pressed={tool === id}
+            title={`${label} (${shortcut})`}
+            className="pressable hover-surface p-2 rounded-[8px] cursor-pointer shrink-0"
+            style={toolButtonStyle(tool === id)}
+          >
+            <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ))}
 
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
         {/* Eraser */}
         <button
+          type="button"
           onClick={() => setTool('eraser')}
-          className={`p-2 rounded-full transition ${tool === 'eraser' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-slate-100'}`}
-          title="Eraser"
+          aria-label="Eraser (E)"
+          aria-pressed={tool === 'eraser'}
+          title="Eraser (E)"
+          className="pressable hover-surface p-2 rounded-[8px] cursor-pointer shrink-0"
+          style={toolButtonStyle(tool === 'eraser')}
         >
-          <Eraser className="w-4 h-4" />
+          <Eraser className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
-        {/* Palette */}
-        <div className="flex items-center gap-1 px-1">
-          {['#2563eb', '#059669', '#dc2626', '#d97706', '#7c3aed', '#0f172a'].map((c) => (
-            <button
-              key={c}
-              onClick={() => setColor(c)}
-              className={`w-4 h-4 rounded-full border ${color === c ? 'border-blue-600 scale-125' : 'border-slate-300'}`}
-              style={{ backgroundColor: c }}
-            />
-          ))}
+        {/* Color Palette */}
+        <div role="group" aria-label="Stroke color" className="flex items-center gap-1.5 px-1 shrink-0">
+          {COLOR_SWATCHES.map((swatch) => {
+            const active = color === swatch.hex;
+            return (
+              <button
+                key={swatch.hex}
+                type="button"
+                onClick={() => setColor(swatch.hex)}
+                aria-label={`Set stroke color to ${swatch.label}`}
+                aria-pressed={active}
+                title={swatch.label}
+                className="pressable w-4 h-4 rounded-full cursor-pointer border"
+                style={{
+                  backgroundColor: swatch.hex,
+                  borderColor: active ? 'var(--ink-primary)' : 'var(--border-strong)',
+                  boxShadow: active ? '0 0 0 2px var(--surface-elevated), 0 0 0 3.5px var(--accent-solid)' : 'none',
+                }}
+              />
+            );
+          })}
         </div>
 
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
+
+        {/* Stroke Width */}
+        <div role="group" aria-label="Stroke width" className="hidden md:flex items-center gap-1 px-0.5 shrink-0">
+          {STROKE_WIDTHS.map((sw) => {
+            const active = strokeWidth === sw.value;
+            return (
+              <button
+                key={sw.value}
+                type="button"
+                onClick={() => setStrokeWidth(sw.value)}
+                aria-label={sw.label}
+                aria-pressed={active}
+                title={sw.label}
+                className="pressable hover-surface w-7 h-7 rounded-[8px] flex items-center justify-center cursor-pointer"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--accent-tint)', color: 'var(--accent-ink)' }
+                    : { color: 'var(--ink-secondary)' }
+                }
+              >
+                <span
+                  className="rounded-full block"
+                  style={{
+                    width: `${sw.value * 2 + 2}px`,
+                    height: `${sw.value * 2 + 2}px`,
+                    backgroundColor: 'currentColor',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
         {/* Undo / Redo */}
         <button
+          type="button"
           onClick={undo}
           disabled={historyIndex <= 0}
-          className="p-2 rounded-full hover:bg-slate-100 disabled:opacity-40 transition"
+          aria-label="Undo (Ctrl+Z)"
           title="Undo (Ctrl+Z)"
+          className="pressable hover-surface p-2 rounded-[8px] disabled:opacity-40 cursor-pointer shrink-0"
+          style={{ color: 'var(--ink-secondary)' }}
         >
-          <Undo className="w-4 h-4" />
+          <Undo className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
         <button
+          type="button"
           onClick={redo}
           disabled={historyIndex >= history.length - 1}
-          className="p-2 rounded-full hover:bg-slate-100 disabled:opacity-40 transition"
+          aria-label="Redo (Ctrl+Y)"
           title="Redo (Ctrl+Y)"
+          className="pressable hover-surface p-2 rounded-[8px] disabled:opacity-40 cursor-pointer shrink-0"
+          style={{ color: 'var(--ink-secondary)' }}
         >
-          <Redo className="w-4 h-4" />
+          <Redo className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 mx-0.5 shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} aria-hidden="true" />
 
-        {/* Clear */}
-        <button
-          onClick={() => saveState([])}
-          className="p-2 rounded-full hover:bg-red-50 text-slate-500 hover:text-red-600 transition"
-          title="Clear Board"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+        {/* Clear Board with 2-step confirmation for non-empty canvas */}
+        {confirmClear ? (
+          <div className="flex items-center gap-1 pl-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => saveState([])}
+              className="pressable px-2.5 py-1 rounded-[8px] text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--status-danger-ink)',
+                color: '#ffffff',
+              }}
+            >
+              Clear all
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClear(false)}
+              className="pressable hover-surface px-2 py-1 rounded-[8px] text-xs font-medium cursor-pointer"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (elements.length > 0) setConfirmClear(true);
+            }}
+            disabled={elements.length === 0}
+            aria-label="Clear whiteboard"
+            title="Clear whiteboard"
+            className="pressable hover-danger p-2 rounded-[8px] disabled:opacity-40 cursor-pointer shrink-0"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      {/* Floating Bottom Left Controls: Zoom & Actions */}
-      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2">
-        <div className="flex items-center gap-1 p-1 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-md text-slate-700">
-          <button
-            onClick={() => setZoom(Math.max(0.2, zoom - 0.1))}
-            className="p-1.5 rounded-full hover:bg-slate-100 transition"
-            title="Zoom Out"
+      {/* Empty canvas onboarding cue (vanishes once first element is drawn) */}
+      {elements.length === 0 && !isDrawing && (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center z-10 px-6"
+          aria-hidden="true"
+        >
+          <div
+            className="text-center max-w-xs px-5 py-4 rounded-[12px] border"
+            style={{
+              backgroundColor: 'var(--surface-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--ink-secondary)',
+            }}
           >
-            <ZoomOut className="w-3.5 h-3.5" />
+            <p className="text-sm font-semibold mb-1" style={{ color: 'var(--ink-primary)' }}>
+              Blank whiteboard canvas
+            </p>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+              Sketch with Pen (P) or shapes (R, O, A). Hold Shift to pan, and use + or − to zoom.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Bottom Left Controls: Zoom, Coordinates & Actions */}
+      <div className="absolute bottom-4 left-4 z-20 flex flex-wrap items-center gap-2">
+        <div
+          className="flex items-center gap-0.5 p-1 rounded-[12px] border"
+          style={{
+            backgroundColor: 'var(--surface-elevated)',
+            borderColor: 'var(--border-subtle)',
+            boxShadow: 'var(--shadow-floating)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))))}
+            aria-label="Zoom out"
+            title="Zoom out (-)"
+            className="pressable hover-surface p-1.5 rounded-[8px] cursor-pointer"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
-          <span className="text-xs font-semibold px-2 min-w-[48px] text-center">
-            {Math.round(zoom * 100)}%
-          </span>
           <button
-            onClick={() => setZoom(Math.min(3, zoom + 0.1))}
-            className="p-1.5 rounded-full hover:bg-slate-100 transition"
-            title="Zoom In"
+            type="button"
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
+            aria-label={`Current zoom ${Math.round(zoom * 100)} percent. Reset zoom to 100 percent`}
+            title="Reset zoom & pan (0)"
+            className="pressable hover-surface text-xs font-semibold px-2 py-1 rounded-[6px] min-w-[52px] text-center tabular-nums font-mono cursor-pointer"
+            style={{ color: 'var(--ink-primary)' }}
           >
-            <ZoomIn className="w-3.5 h-3.5" />
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(3, Number((z + 0.1).toFixed(2))))}
+            aria-label="Zoom in"
+            title="Zoom in (+)"
+            className="pressable hover-surface p-1.5 rounded-[8px] cursor-pointer"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
-        <button
-          onClick={handleExportPng}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-full shadow-md text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+        {/* Live Coordinates & Element Count (tabular-nums) */}
+        <div
+          className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-[12px] border text-xs font-mono tabular-nums"
+          style={{
+            backgroundColor: 'var(--surface-elevated)',
+            borderColor: 'var(--border-subtle)',
+            boxShadow: 'var(--shadow-chrome)',
+            color: 'var(--ink-muted)',
+          }}
         >
-          <Download className="w-3.5 h-3.5 text-blue-600" /> Export PNG
+          <span>{elements.length} {elements.length === 1 ? 'item' : 'items'}</span>
+          {cursorCoords && (
+            <>
+              <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>|</span>
+              <span>
+                {cursorCoords.x}, {cursorCoords.y}
+              </span>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExportPng}
+          aria-label="Export whiteboard as PNG image"
+          className="pressable hover-surface flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] border text-xs font-medium cursor-pointer"
+          style={{
+            backgroundColor: 'var(--surface-elevated)',
+            borderColor: 'var(--border-subtle)',
+            boxShadow: 'var(--shadow-floating)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} style={{ color: 'var(--accent-solid)' }} aria-hidden="true" />
+          <span>Export PNG</span>
         </button>
 
         {onInsertToDocument && elements.length > 0 && (
           <button
+            type="button"
             onClick={() => onInsertToDocument(elements, 'Whiteboard Diagram')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white rounded-full shadow-md text-xs font-medium hover:bg-blue-700 transition"
+            className="pressable hover-accent flex items-center gap-1.5 px-3.5 py-1.5 rounded-[12px] text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--ink-on-accent)',
+              boxShadow: 'var(--shadow-floating)',
+            }}
           >
-            <FileText className="w-3.5 h-3.5" /> Insert into Document
+            <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>Insert into document</span>
           </button>
         )}
       </div>
@@ -540,10 +849,14 @@ export const WhiteboardView: React.FC<Props> = ({ onInsertToDocument }) => {
       {/* Canvas Viewport */}
       <canvas
         ref={canvasRef}
+        aria-label="Collaborative drawing whiteboard canvas"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className="w-full h-full cursor-crosshair touch-none select-none block"
+        onPointerLeave={() => setCursorCoords(null)}
+        className={`w-full h-full touch-none select-none block ${
+          tool === 'pan' || isPanning ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+        }`}
       />
     </div>
   );

@@ -54,7 +54,7 @@ export interface CalloutBlock {
 
 export interface WhiteboardDrawingElement {
   id: string;
-  type: 'path' | 'rect' | 'circle' | 'line' | 'arrow' | 'text';
+  type: 'path' | 'rect' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text';
   points?: { x: number; y: number }[];
   x?: number;
   y?: number;
